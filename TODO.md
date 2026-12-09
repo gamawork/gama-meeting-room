@@ -12,18 +12,18 @@
 **已排除**：單元測試框架不用再建（W-0925-unit-test-framework 已完成、封存於 `archive/TODO-封存.md`）
 
 ## 下一步入口：搬內部 VM＋自架 Supabase（分支 main｜2026-11-18）
-**狀態**：2026-11-18 已正式切換（第 9 條完成），`https://meeting.gamasys.com.tw/` 為正式站；剩收尾與待決（WebSocket 不通已接受、n8n 已停用待 webhook 方案、ssh 被拒、雲端密碼、備份異地複製）
+**狀態**：2026-11-18 已正式切換（第 9 條完成），`https://meeting.gamasys.com.tw/` 為正式站；剩收尾與待決（WebSocket 不通已接受、ssh 被拒、雲端密碼、備份異地複製）
 **目標**：系統與資料庫搬到內部 VM，並行試跑後切換，不掉資料、不重複預約
 **已完成**：VM 唯讀盤點；實測公開金鑰可讀、寫、改、刪 `bookings`；裁定 D-4；Docker＋精簡版自架 Supabase 跑起來（驗收 1、2）；雲端結構匯出並在地端重建、逐項比對一致（驗收 3）；試搬資料 1761 筆、核對值一致（驗收 4）；測試站 `http://10.10.2.96/` 上線、瀏覽器驗收通過（驗收 6）；11-18 IT 的 nginx 提供 HTTPS；11-18 正式切換（驗收 9）：雲端最後匯出 1774 筆匯入地端、核對「一致」，`--prod` 部署 fdd0742，舊 GitHub Pages 轉到新網址，n8n 兩支 workflow 已停用
 **審查輪數**：不適用（切換未改程式碼邏輯）
-**下一步**：第 11 條只剩「地端庫要不要由 Claude 下 DDL」等使用者決定；第 7 條剩桌面通知（HTTPS 已到位，可驗）與真手機；n8n 提醒要不要恢復（改成 VM 主動推 n8n webhook）等使用者排。改 `index.html` 後：push → `bash docs/ideas/vm-migration/scripts/deploy-site.sh --prod`。接手先看 VM `~/backups/backup.log` 排程有沒有「成功」。雲端 Supabase 保留當備援、暫不停用（何時停用待使用者決定）
+**下一步**：第 11 條只剩「地端庫要不要由 Claude 下 DDL」等使用者決定；第 7 條剩桌面通知（HTTPS 已到位，可驗）與真手機；n8n 提醒不再恢復（Zeabur 2026-12-09 關閉；會前提醒由本機排程 `GamaMeetingReminderTG` 跑 `meeting-reminder-tg.py` 接手，使用者 2026-12-09 裁定維持本機）。改 `index.html` 後：push → `bash docs/ideas/vm-migration/scripts/deploy-site.sh --prod`。接手先看 VM `~/backups/backup.log` 排程有沒有「成功」。雲端 Supabase 保留當備援、暫不停用（何時停用待使用者決定）
 **裁定**：D-3、D-4；記憶體不足先照用、精簡服務（使用者 2026-11-06，寫在 README「VM 現況」）
 **關鍵位置**：`docs/ideas/vm-migration/README.md`「VM 現況」（含連 VM 會被擋的注意事項）「資料庫存取現況」；`docs/ideas/vm-migration/scripts/`；`index.html:3528-3529`（Supabase 網址與金鑰）
 **已排除**：先做方案 1（只搬網站）：一樣要先解決 HTTPS，省不到工（D-4）
 
 ## 待決
 
-- W-1106-vm-migration｜HTTPS 11-18 已由 IT 的 nginx 提供（`https://meeting.gamasys.com.tw/`），但 WebSocket 經 IT 回 400、即時同步不通，使用者 11-18 先接受、要恢復時請 IT 加 Upgrade 標頭（見第 5 條）；（已定：使用者 2026-11-09 只開內網、API 可寫入，不另加存取控制；IT 會掛 CDN，用哪家未問）；VM ssh 被拒要請 IT 查：11-06 三次、11-09 10:04 第四次（距上次 ssh 約 25 分鐘，網站 80 回 200、API 8000 回 401 都正常，只有 22 回 Connection refused；約 1 分鐘後恢復）；雲端資料庫密碼要不要換（11-09 匯出時曾被打在 PowerShell 提示字元、留在歷史檔），使用者自己在 Supabase 後台改；跟 IT 要一個公司內的存放位置（另一台機器或 NAS），每日備份再複製一份過去（目前只在 VM 本機）；n8n（雲端 Zeabur `ryanchen.zeabur.app`）有 2 支 active workflow 直接讀雲端 `bookings`（`zJ1bKTt83XOfo8ZR` 會前 Telegram 提醒、`97VhYXZVdVaZvNgv` 平日 08:30 日待辦），Zeabur 連不到內網 `10.10.2.96`——已實測同一段讀取程式從內網打 VM 結果與雲端一致（2026-11-09）；使用者 2026-11-09：n8n 不動、不自架。使用者 2026-11-18 決定切換後停用，這兩支已用 API 停用（未刪）；要恢復需改成 VM 主動推給 n8n webhook（待決）。2026-11-18 實測：從 n8n 打 `https://meeting.gamasys.com.tw/rest/v1/bookings` 回 `getaddrinfo ENOTFOUND`（公開 DNS 查不到這個網域，只有公司內網解析得到），n8n 不能直接讀新網址；反方向 VM 打 n8n `/healthz` 回 200，VM 主動推是可行的。使用者：切換等 n8n 這件確定再做，11-18 已確定並切換（測試用 workflow `b83QiZykTo3aXW3B` 使用者同意後已刪除）。同日實測 Claude 桌面版排程任務（本機跑）讀新網址 200、Windows 通知有跳，測試任務也已刪｜2026-11-09
+- W-1106-vm-migration｜HTTPS 11-18 已由 IT 的 nginx 提供（`https://meeting.gamasys.com.tw/`），但 WebSocket 經 IT 回 400、即時同步不通，使用者 11-18 先接受、要恢復時請 IT 加 Upgrade 標頭（見第 5 條）；（已定：使用者 2026-11-09 只開內網、API 可寫入，不另加存取控制；IT 會掛 CDN，用哪家未問）；VM ssh 被拒要請 IT 查：11-06 三次、11-09 10:04 第四次（距上次 ssh 約 25 分鐘，網站 80 回 200、API 8000 回 401 都正常，只有 22 回 Connection refused；約 1 分鐘後恢復）；雲端資料庫密碼要不要換（11-09 匯出時曾被打在 PowerShell 提示字元、留在歷史檔），使用者自己在 Supabase 後台改；跟 IT 要一個公司內的存放位置（另一台機器或 NAS），每日備份再複製一份過去（目前只在 VM 本機）；n8n（雲端 Zeabur `ryanchen.zeabur.app`）有 2 支 active workflow 直接讀雲端 `bookings`（`zJ1bKTt83XOfo8ZR` 會前 Telegram 提醒、`97VhYXZVdVaZvNgv` 平日 08:30 日待辦），Zeabur 連不到內網 `10.10.2.96`——已實測同一段讀取程式從內網打 VM 結果與雲端一致（2026-11-09）；使用者 2026-11-09：n8n 不動、不自架。使用者 2026-11-18 決定切換後停用，這兩支已用 API 停用（未刪）；~~要恢復需改成 VM 主動推給 n8n webhook（待決）~~ 已結案：Zeabur（n8n）2026-12-09 關閉，會前提醒由本機排程 `GamaMeetingReminderTG` 接手（commit 2852c11），使用者 2026-12-09 裁定維持本機、不改放 VM。2026-11-18 實測：從 n8n 打 `https://meeting.gamasys.com.tw/rest/v1/bookings` 回 `getaddrinfo ENOTFOUND`（公開 DNS 查不到這個網域，只有公司內網解析得到），n8n 不能直接讀新網址；反方向 VM 打 n8n `/healthz` 回 200，VM 主動推是可行的。使用者：切換等 n8n 這件確定再做，11-18 已確定並切換（測試用 workflow `b83QiZykTo3aXW3B` 使用者同意後已刪除）。同日實測 Claude 桌面版排程任務（本機跑）讀新網址 200、Windows 通知有跳，測試任務也已刪｜2026-11-09
 - W-0927-my-calendar｜階段 2 第 3 步「眼睛看過」要使用者確認；第 4 步延後的 M／L 排順序（含 R3-2 共用 showModal 不走 pushState 要不要補、F7 舊資料主辦人 `HH`、`景涵` 清理，皆見「未修的 M／L 清單」；另含已封存 W-1007-mycal-holiday 的 320px 聖誕節直排（M）、跨年斷言弱（L），見同清單開頭）｜
 
 ## 進行中工作項
