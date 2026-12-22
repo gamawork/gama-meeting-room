@@ -4,6 +4,8 @@
 讀 VM 正式站 `bookings`，主持人或出席者含 "ryan" 的會議，開會前 10 分鐘推 `@Gama_PM_Bot`。
 由本機 Windows 工作排程器「GamaMeetingReminderTG」每小時 20、50 分呼叫（wscript 跑 ~/.gama-meeting-reminder/run-hidden.vbs，以隱藏視窗啟動 pythonw）
 （只能跑在公司內網，網域外部解析不到）。
+排程跑的是 ~/.gama-meeting-reminder/meeting-reminder-tg.py（2026-12-22 起，切分支或整理 docs/ 不影響提醒）；
+repo 這份是原始碼，改了要另外複製過去才會生效。
 
 時間窗跟 n8n 一樣是「開始時間距排程時刻 5～20 分鐘」，但以「最近一個 :20／:50 時刻」為基準，
 不是以實際執行時間為基準：排程晚幾分鐘啟動時，用實際時間算會漏掉 :30／:00 的會議。
