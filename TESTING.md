@@ -27,7 +27,14 @@ npm run test:ui
 
 # 單獨跑某一個測試
 npx playwright test --config=playwright.unit.config.js -g "預設英文"
+
+# 手動試玩：開一個看得到的瀏覽器接假後端，自己點，不會寫到任何真的地方（關掉視窗就結束）
+npm run try
 ```
+
+**想自己點點看，用 `npm run try`，不要用 `npm run serve` 開網頁送出預約**：repo 的 `index.html` 寫的是雲端
+Supabase（現在的備援庫）網址，本機直接開網頁（`npm run serve`、`preview_start`）按下預約會真的寫進備援庫。
+直接開的網頁只看、不送出。
 
 Playwright 會自動：
 1. 啟動 `http-server` 在 `http://localhost:4321`
@@ -148,7 +155,7 @@ npm test          # 同 npm run test:unit
   fixture。
 - 其餘任何 host：`route.abort()` 並記違規、WebSocket 直接關閉。
 - 測試結束時只要有一筆未預期的請求／連線，那個測試就判定失敗（看 `page` fixture 的實作）。
-  PATCH/DELETE 目前整套都用不到，一律視為未預期。
+  PATCH 要測試明確呼叫 `mock.allowUpdates()` 才放行（而且一定要帶 id 篩選）；DELETE 一律視為未預期。
 - `tests/unit/support/app.mjs` 的 `gotoApp()` 有一條守門斷言：`supabaseClient` 必須不是
   `null`，SDK 沒真的載入時會在這一步直接爆出來，不會讓後面的斷言在「SDK 沒載入」的狀態下
   空轉變綠。
@@ -156,6 +163,21 @@ npm test          # 同 npm run test:unit
   `context.setOffline(true)` 掐斷真實網路，再打一次會呼叫 Supabase REST 的函式，確認照樣
   正常。**這條證明不了 SDK／假日資料沒連外網**（它們是載入過程中、離線切換之前就已經透過
   mock 拿到的，見 R2-6）——那兩者的證據是上面 unpkg 版本比對／jsdelivr fixture 那兩點。
+
+#### 假後端會判斷撞期，也能演失敗（2026-12-22）
+
+新增與修改都照正式約束 `bookings_no_overlap` 判斷：同會議室、同日期、時間重疊（頭尾相接不算）就回
+409／`23P01`，不寫入。規則寫在假後端自己這裡（來源是 `rebuild-schema.sql`），不呼叫 `index.html` 的
+`timeOverlap()`。它本身的測試是 `tests/unit/mock-guard.spec.mjs`；把 `hasOverlap()` 改成一律回 `false`，
+範例表第 1、4 列與修改那條會紅（2026-12-22 實跑）。
+
+| 要演什麼 | 怎麼寫 |
+|---|---|
+| 某一筆寫入被擋／伺服器錯誤／斷線／不回應 | `mock.allowInserts(([row]) => ({ conflict: '23P01' }))`、`{ serverError: true }`、`{ offline: true }`、`{ hang: true }`；等 15 秒逾時的測試用 booking-flow.spec.mjs 的 `shortenRequestTimeout()` 縮短，不真的等 |
+| 某一種讀取失敗或一直不回應 | `mock.failReads(kind => kind === 'load' && { offline: true })`；`kind` 有 `check`（送出前查空檔）、`load`（`loadBookings()`）、`other`；不回應用 `{ hang: true }` |
+| 第二位同事 | 測試參數多拿一個 `peerPage`，跟 `page` 共用同一份假資料與同一套攔截 |
+| 兩邊都查到空檔才同時送出 | `mock.holdInsertsUntilChecked(2)` |
+| 特定節日 | 在測試裡用 `page.route` 蓋掉該年度的 JSON，例：`mycal-holiday.spec.mjs` |
 
 #### 時區：任何機器都一樣（用瀏覽器自己回報的時區驗證，不是 `TZ` 環境變數）
 
@@ -196,6 +218,9 @@ Asia/Taipei），變成誤以為防護還在。
 - 只看我的／全部切換：`tests/unit/mine-filter.spec.mjs`。
 - 共用送出路徑接線（日曆彈窗＋側欄都走 `checkAndSaveBookings()`／`saveBooking()`）、
   週期預約部分失敗、409/23P01、雙擊重入鎖：`tests/unit/booking-flow.spec.mjs`。
+- 送出後的結果訊息（被別人訂走、斷線、兩種都有、重抓週表失敗）：同一檔的「MTG-13」區塊，
+  範例表在 `docs/預約規則.md`，編號相同。
+- 假後端自己的撞期判斷：`tests/unit/mock-guard.spec.mjs`。
 - Realtime 背景更新（新增彈窗開著時／詳情彈窗那筆被刪）：`tests/unit/realtime.spec.mjs`。
 - `loadBookings()` 查詢日期上下界（時區邊界）：`tests/unit/data-range.spec.mjs`。
 - 月檢視 locked 格子不可點開詳情：`tests/unit/locked-cell.spec.mjs`。
@@ -243,7 +268,7 @@ Asia/Taipei），變成誤以為防護還在。
 
 | 編號 | 改壞方式 | 位置 | 會紅的測試 | 驗證方式 |
 |---|---|---|---|---|
-| M4 | `isSlotConflictError` 的 `'23P01'` 打錯字成 `'23P02'` | index.html `isSlotConflictError()` | booking-flow.spec.mjs `(c) 日曆彈窗：假回應 409/23P01` | 直接跑，紅（訊息變成通用 saveFail 而不是 slotTaken） |
+| M4 | `isSlotConflictError` 的 `'23P01'` 打錯字成 `'23P02'` | index.html `isSlotConflictError()` | booking-flow.spec.mjs `(c) 日曆彈窗：假回應 409/23P01` | 直接跑，紅（訊息變成「檢查網路」的 allFailed，而不是「被別人訂走」的 slotTakenByOther） |
 | M10 | monthly fallback 從 `targetDay - 7` 改成 `lastDayOfMonth` | index.html `calculateRelativeWeeklyDate()` | logic.spec.mjs `monthly 月底邊界：5/30 出發...` | 直接跑，紅（6/27 變成 6/30） |
 | M11 | `checkAndSaveBookings` 的 `conflicts.length > 0` 改成 `> 99` | index.html `checkAndSaveBookings()` | booking-flow.spec.mjs F-1 `(b)`、`(c)` | 直接跑，兩條都紅（零延遲與 `mock.setLatency(1500)` 都試過） |
 | M12 | 只拿 `datesToBook.slice(0, 1)` 做衝突檢查 | index.html `checkAndSaveBookings()` | booking-flow.spec.mjs F-1 `(b)` | 直接跑，紅；`(c)` 因為只有單一日期不受影響，維持綠（設計如此） |
@@ -277,3 +302,7 @@ Asia/Taipei），變成誤以為防護還在。
 重入鎖）、M3（`timeOverlap` 兩邊都改 `<=`）、M5（拿掉 `.eq('room', room)`）、M6（不呼叫
 `checkRecurringConflicts`）、M14（拿掉月檢視 locked 防護）——這些都不是本輪要修的 finding，
 邏輯沒有變更。
+
+2026-12-22 起，行事曆視窗送出後的「處理中」狀態也會擋掉同一個視窗的第二次送出，所以拿掉
+`mycalSubmitBooking()` 的 `isSubmitting` 判斷時，「日曆彈窗：疊呼叫兩次」不再變紅，改由
+booking-flow.spec.mjs「第 11 列（跨入口）」抓到（實跑確認會紅）。

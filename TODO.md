@@ -23,6 +23,7 @@
 
 ## 待決
 
+- W-1222-slot-taken｜等使用者決定第 2 批修正要不要再審一輪、真手機驗、部署到 VM；另確認「送出處理中不能用 Esc／點背景／× 關」可不可以｜無
 - W-1106-vm-migration｜HTTPS 11-18 已由 IT 的 nginx 提供（`https://meeting.gamasys.com.tw/`），但 WebSocket 經 IT 回 400、即時同步不通，使用者 11-18 先接受、要恢復時請 IT 加 Upgrade 標頭（見第 5 條）；（已定：使用者 2026-11-09 只開內網、API 可寫入，不另加存取控制；IT 會掛 CDN，用哪家未問）；VM ssh 被拒要請 IT 查：11-06 三次、11-09 10:04 第四次（距上次 ssh 約 25 分鐘，網站 80 回 200、API 8000 回 401 都正常，只有 22 回 Connection refused；約 1 分鐘後恢復）；雲端資料庫密碼要不要換（11-09 匯出時曾被打在 PowerShell 提示字元、留在歷史檔），使用者自己在 Supabase 後台改；跟 IT 要一個公司內的存放位置（另一台機器或 NAS），每日備份再複製一份過去（目前只在 VM 本機）；n8n（雲端 Zeabur `ryanchen.zeabur.app`）有 2 支 active workflow 直接讀雲端 `bookings`（`zJ1bKTt83XOfo8ZR` 會前 Telegram 提醒、`97VhYXZVdVaZvNgv` 平日 08:30 日待辦），Zeabur 連不到內網 `10.10.2.96`——已實測同一段讀取程式從內網打 VM 結果與雲端一致（2026-11-09）；使用者 2026-11-09：n8n 不動、不自架。使用者 2026-11-18 決定切換後停用，這兩支已用 API 停用（未刪）；~~要恢復需改成 VM 主動推給 n8n webhook（待決）~~ 已結案：Zeabur（n8n）2026-12-09 關閉，會前提醒由本機排程 `GamaMeetingReminderTG` 接手（commit 2852c11），使用者 2026-12-09 裁定維持本機、不改放 VM。2026-11-18 實測：從 n8n 打 `https://meeting.gamasys.com.tw/rest/v1/bookings` 回 `getaddrinfo ENOTFOUND`（公開 DNS 查不到這個網域，只有公司內網解析得到），n8n 不能直接讀新網址；反方向 VM 打 n8n `/healthz` 回 200，VM 主動推是可行的。使用者：切換等 n8n 這件確定再做，11-18 已確定並切換（測試用 workflow `b83QiZykTo3aXW3B` 使用者同意後已刪除）。同日實測 Claude 桌面版排程任務（本機跑）讀新網址 200、Windows 通知有跳，測試任務也已刪｜2026-11-09
 - W-0927-my-calendar｜階段 2 第 3 步「眼睛看過」要使用者確認；第 4 步延後的 M／L 排順序（含 R3-2 共用 showModal 不走 pushState 要不要補、F7 舊資料主辦人 `HH`、`景涵` 清理，皆見「未修的 M／L 清單」；另含已封存 W-1007-mycal-holiday 的 320px 聖誕節直排（M）、跨年斷言弱（L），見同清單開頭）｜
 
@@ -118,6 +119,28 @@ UI 參考 [docs/ideas/scale-zoom-views/](docs/ideas/scale-zoom-views/README.md) 
 - [x] 10 備份：每天自動匯出＋實際還原演練一次——2026-11-09：VM `gama` 的 crontab 每天 02:30 跑 `~/ops/backup-db.sh`（repo `scripts/backup-db.sh`），備份到 VM `~/backups/YYYYMMDD-HHMMSS/`（pg_dump 自訂格式含結構、權限、RLS 與資料，約 80 KB），紀錄寫 `~/backups/backup.log`。只留最新 7 份（使用者 2026-11-09），新備份成功並核對過才刪最舊的。實測：連跑 9 次剩 7 份、刪掉最舊 2 份；故意讓備份失敗（容器名錯）時 7 份一份都沒少、沒殘留暫存資料夾；用排程同樣的精簡環境（`env -i`，PATH 只有 `/usr/bin:/bin`）跑一次成功。還原演練 `scripts/restore-drill.sh`：還原到暫存資料庫 `restore_drill`，與備份當下核對值「資料一致」（1761 筆、全表雜湊 `e97dacae…` 同第 4 條），`bookings_no_overlap` 約束 1、RLS 啟用、政策 4 條、anon 權限都在，演練完暫存庫已刪。備份只在 VM 本機：VM 整台壞掉會一起沒有，之後 IT 給公司內存放位置再加一份複製（見待決）。第一次真正由排程觸發是 2026-11-10 02:30，下次接手看一眼 `backup.log`
 - [ ] 11 正本同步：`CLAUDE.md`（部署、Supabase 段）、`SPEC.md`、`docs/使用情境.md`——2026-11-09 進度：已確定的部署與備份做法寫進 `CLAUDE.md`「VM 部署」與「地端自架 Supabase 與每日備份」，`SPEC.md` 索引加這兩節與 README，README 的部署、備份步驟改指向 `CLAUDE.md`（不留兩份）。2026-11-18 切換後已同步：`docs/使用情境.md` 第 2、5 行；`CLAUDE.md` 部署表（VM 為正式站、GitHub Pages 只剩轉址）、「VM 部署」第 1 步、地端 Supabase 節開頭、「驗證等級」的「誰用、錯了的代價」行；`SPEC.md` 索引；README 補一句已切換。**剩**：「Claude 無法直接下 DDL」對地端庫要不要改（Claude 有 VM 金鑰、可 `docker exec`），使用者還沒決定，`CLAUDE.md` 已加一句「待使用者決定」；第 5、7 條未完成前本條不打勾
 
+### W-1222-slot-taken：搶訂失敗的訊息與測試用假後端（2026-12-22 開；L2，使用者 2026-12-22 各專案方案掃描 MTG-13 選「做」並指示把不需要他決定的部分直接做完；分支 main；規則 `docs/預約規則.md`，AI 定）
+
+**目標**：同事訂會議室時剛好被別人先訂走，他要馬上知道是「被訂走」而不是「網路有問題」，並且看得到對方那筆、不用重填。
+
+**驗收條件**：
+- [x] 1 被訂走只顯示一則訊息、不提網路；週表翻到那一週、看得到對方那筆；表單還在——驗收第 1 輪 FAIL（週表停在別週）→ 已修；`tests/unit/booking-flow.spec.mjs` 範例第 1、2、13 列
+- [x] 2 斷線或伺服器錯誤時說連線問題、不疊兩則；寫入後重抓失敗不蓋掉結果——驗收 FAIL → 已修；範例第 5、14、15 列
+- [x] 3 重抓失敗或沒回應（最多 3 秒）仍只有一則並請重新整理——驗收 PASS；範例第 7、10 列
+- [x] 4 一次訂多天部分成功時分清楚原因——驗收 PASS；範例第 12 列
+- [x] 5 側欄與行事曆視窗一致；手機寬度看得到訊息；連線類失敗可直接重試、被訂走才要改欄位——驗收 FAIL → 第 1、2 批已修；範例第 16、18、19 列
+- [x] 6 修改、刪除既有預約行為不變——驗收 PASS（新舊版各跑一次比對）
+- [x] 7 假後端照正式約束判斷撞期，能演斷線、伺服器錯誤、沒回應、兩人同時——驗收 PASS；`tests/unit/mock-guard.spec.mjs`
+- [x] 8 查空檔與寫入各 15 秒逾時；寫入逾時說「不確定有沒有訂成」、停止送剩下的日期——第 2 批；範例第 21～23 列
+- [ ] 9 第 2 批修正（R2-1～R2-4 與返回鍵）經再審——未做：照流程第 3 輪由使用者決定；未再審前不 push、不部署
+- [ ] 10 真手機（Android Chrome 返回鍵、iOS）驗——未做
+- [ ] 11 部署到 VM——未做（等使用者）
+
+**審查輪數**：驗收（acceptance-tester，opus）1 輪 H0／M5／L1／既有 1，M 全修；再審（code-reviewer，opus）1 輪 H0／M4，第 2 批已修、未經再審。
+**未修**：既有——訂 52 週全部失敗時訊息視窗太高、關不掉（12 週正常）；修改預約的三處在 1 秒後重載失敗時仍會用「載入失敗」蓋掉結果；送出後連線才斷仍說「沒有寫入成功」（其實可能已寫入）；一次訂很多天、每筆都慢時處理中沒有總時間上限；結果視窗的「複製／分享」會把「請重新整理頁面」一起帶出去。
+**與舊規格的出入**：`docs/ideas/my-calendar/README.md` 第 9 條「所有彈窗都能用 Esc、點外面、返回鍵、× 關閉」——送出處理中只有返回鍵關得掉（最多 15 秒），待使用者確認。
+**量測**：推薦 L2（命中觸發）→核准 L2｜實作約 30 分＋修正約 26 分＋第 2 批約 21 分｜驗證：停損時間未量｜finding 11／9（驗收 M1～M5、再審 R2-1～R2-3 改變行為；R2-4 補測試；L1 是文件）｜抓到來源：瀏覽器 3／審查 8。
+
 ## 構想（未決）
 
 - 系統搬到內部 VM 架設，Supabase 一起地端化：已開工作項 W-1106-vm-migration（見上方「進行中工作項」；決策紀錄 D-3、D-4）
@@ -128,7 +151,7 @@ UI 參考 [docs/ideas/scale-zoom-views/](docs/ideas/scale-zoom-views/README.md) 
 
 W-1106-vm-migration 驗收 6 的瀏覽器驗收（2026-11-09）發現的既有問題（正式站同一份程式碼，非遷移造成）：
 
-- [ ] M（既有，命中 L2 觸發 `saveBooking()`／`submitBooking()`）：側欄送出時若前端衝突檢查放行、被資料庫約束擋下（兩人同時送出的空窗），`index.html:4861` 先顯示 `error.slotTaken`「時段剛被預約」，回到呼叫端後 `index.html:7124` 立刻用 `error.allFailed`「請檢查網路或稍後再試」蓋掉，誤導使用者去查網路。資料沒寫入、沒假裝成功。重現：頁面裡把 `checkRecurringConflicts` 換成回傳空陣列後送出重疊預約（驗收 agent 腳本 `%TEMP%\w1106-verify\verify2.mjs`）。2026-11-09 驗收 7 的雙分頁同時送出 3 次裡重現 2 次，正式切換後最可能被同事回報。
+- [x] （W-1222-slot-taken 已修，2026-12-22）M（既有，命中 L2 觸發 `saveBooking()`／`submitBooking()`）：側欄送出時若前端衝突檢查放行、被資料庫約束擋下（兩人同時送出的空窗），`index.html:4861` 先顯示 `error.slotTaken`「時段剛被預約」，回到呼叫端後 `index.html:7124` 立刻用 `error.allFailed`「請檢查網路或稍後再試」蓋掉，誤導使用者去查網路。資料沒寫入、沒假裝成功。重現：頁面裡把 `checkRecurringConflicts` 換成回傳空陣列後送出重疊預約（驗收 agent 腳本 `%TEMP%\w1106-verify\verify2.mjs`）。2026-11-09 驗收 7 的雙分頁同時送出 3 次裡重現 2 次，正式切換後最可能被同事回報。
 - [ ] M（遷移相關）：地端 `supabase-rest` 停掉時，自架閘道（Envoy）約 5 秒才回 503；這 5 秒週表整週顯示空白列、沒有載入中提示，同事可能以為本週沒預約。5 秒後會跳「Connection Test Failed」，不會假裝成功。證物 `%TEMP%\w1106-verify\v7-C2b-reload-2s.png`、`v7-C2b-reload-5s.png`。
 - [x] L（既有）：連不上資料庫時的錯誤文字太技術（列出「Table 'bookings' does not exist / RLS policy misconfigured / check your Supabase setup」給一般同事看）。——2026-11-09 L1 小修（使用者要求）：`index.html:2883,2963,3191,3271` 的 `modal.connFailed`／`error.dbConnect` 改成「連不到預約系統／目前讀不到預約資料，暫時無法查看或預約會議室。請稍後重新整理頁面再試；若一直出現，請聯絡 IT 或系統管理員。」，技術資訊縮成一行小字；`npm test` 91 passed。送出時連不上的「Conflict check failed: TypeError…」在 `checkRecurringConflicts()`（L2 觸發）裡，沒改。
 

@@ -125,7 +125,7 @@ exclude using gist (
 - `tsrange` 預設為半開區間 `[)`，所以 `10:00-11:00` 與 `11:00-12:00` 這種背靠背預約不會被誤擋。
 - 建立或修改這道約束前，全表必須沒有重疊資料，否則 `alter table` 會失敗。
 - 約束擋下時 PostgREST 回 SQLSTATE `23P01`，前端由 `isSlotConflictError(...)` 接住，
-  改顯示 `error.slotTaken` 的中文衝突提示，不讓 Postgres 原始英文訊息外洩到畫面。
+  改顯示中文衝突提示，不讓 Postgres 原始英文訊息外洩到畫面：新增預約用 `error.slotTakenByOther`／`slotTakenDates` 等訊息（規則見 `docs/預約規則.md`），修改預約仍用 `error.slotTaken`。
   該函式同時接 `23505`（UNIQUE）；若日後改用別種約束，記得同步這個判斷。
 
 ## Git 帳號
@@ -187,7 +187,8 @@ remote 走 SSH host 別名 `SSH-gamawork`（`git remote -v` 2026-09-07 實查）
 | `index.html` 其餘畫面渲染（週表、modal、表單） | 畫面 | 穩定後只補兩類（顯示對的數字、關閉路徑） |
 
 - 驗證 UI：`preview_start`（見 `.claude/launch.json`）；不用 Bash 起 server。
-- 全跑：`npm test`（與 `npm run test:unit` 同義，都走 `playwright.unit.config.js`）可安全自動跑、commit 前也可跑——全部走假 Supabase，不碰正式資料庫、不需清理（2026-10-17 i18n 12 條搬進 `tests/unit/i18n.spec.mjs` 後實跑 91 條全過；之前 unit 79 條，2026-10-11 併入節日功能），入口 `tests/unit/logic.spec.mjs`。專案內已沒有任何會連正式 Supabase 的測試。
+- 本機直接用瀏覽器開網頁會連到雲端備援庫：只看、不送出；要動手試預約用 `npm run try`（假後端，2026-12-22 加）。
+- 全跑：`npm test`（與 `npm run test:unit` 同義，都走 `playwright.unit.config.js`）可安全自動跑、commit 前也可跑——全部走假 Supabase，不碰正式資料庫、不需清理（2026-12-22 加預約流程與假後端測試後 `booking-flow`＋`mock-guard` 共 65 條；2026-10-17 i18n 12 條搬進 `tests/unit/i18n.spec.mjs` 後實跑 91 條全過；之前 unit 79 條，2026-10-11 併入節日功能），入口 `tests/unit/logic.spec.mjs`。專案內已沒有任何會連正式 Supabase 的測試。
 - 本專案的「單一定義處」（假回應要從這裡推導）：`tests/unit/support/mock-supabase.mjs`（`SUPABASE_URL` 從 `index.html` 抽出、`SLOT_CONFLICT_CODES`、`FIXED_NOW_UTC`），新測試的假回應常數從這裡匯入，不手抄。
 - 函式內嵌在 7000+ 行的 `index.html` 裡，單元測試不必先抽出函式：用 `page.evaluate` 直接呼叫 `index.html` 的全域函式本體（例：`checkRecurringConflicts`，見 `tests/unit/logic.spec.mjs`）。
 

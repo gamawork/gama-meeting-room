@@ -3039,8 +3039,8 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                 'modal.meetingDetails': 'Meeting Details',
                 'modal.bookingFailed': 'Booking Failed',
                 'modal.bookingFailedConflict': 'Booking Failed — Time Conflict',
+                'modal.bookingUnknown': 'Booking Not Confirmed',
                 'modal.updateFailed': 'Update Failed',
-                'modal.saveFailed': 'Save Failed',
                 'modal.deleteFailed': 'Delete Failed',
                 'modal.initFailed': 'Initialization Failed',
                 'modal.connFailed': 'Cannot Reach the Booking System',
@@ -3066,6 +3066,10 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                 'detail.period': 'Period:',
                 'detail.created': 'Created:',
                 'detail.failedDates': 'Failed dates:',
+                'detail.takenDates': 'Just booked by someone else:',
+                'detail.bookedDates': 'Booked:',
+                'detail.unknownDates': 'Not sure whether these were booked, please refresh the page to check:',
+                'detail.unsentDates': 'Not sent yet:',
                 'detail.sessions': '{n} session(s)',
                 'detail.bookings': '{n} booking(s)',
                 'recurring.deleteTitle': 'Delete this booking?',
@@ -3132,8 +3136,16 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                 'error.allFailed': 'All bookings failed to create.<br><br>Failed dates:<br>{dates}<br><br>Please check your network or retry later.',
                 'error.submitUnexpected': 'Unexpected error submitting booking:<br><strong>{err}</strong><br><br>Please refresh the page and try again, or contact admin.',
                 'error.loadFail': 'Failed to load bookings: {err}',
-                'error.saveFail': 'Failed to save booking: {err}',
                 'error.slotTaken': 'That time slot in this room was just taken.<br><br>Someone else may have booked it while you were filling in the form. Please refresh the page and pick another time.',
+                'error.slotTakenByOther': 'Someone else just booked this time slot, so your booking was not made.',
+                'error.slotTakenDates': 'Someone else just booked these dates, so yours were not made:<br>{dates}',
+                'error.saveFailedDates': 'These dates could not be saved. Please check your network or retry later:<br>{dates}',
+                'error.scheduleRefreshed': 'The weekly table has been updated. Please pick another time or room; everything you filled in is still here.',
+                'error.scheduleStale': 'Please refresh the page, then pick another time or room.',
+                'error.reloadAfterSave': 'The latest bookings could not be loaded. Please refresh the page.',
+                'error.resultUnknown': 'No response for too long. We are not sure whether your booking was made; please refresh the page to check.',
+                'error.resultUnknownDates': 'No response for too long. We are not sure whether these dates were booked; please refresh the page to check:<br>{dates}',
+                'error.notSentDates': 'These dates have not been sent yet:<br>{dates}',
                 'error.deleteFail': 'Failed to delete booking: {err}',
                 'error.updateFail': 'Failed to update booking: {err}',
                 'error.partialUpdate': 'Error during partial update: {err}',
@@ -3167,6 +3179,7 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                 'ordinal.1': 'first', 'ordinal.2': 'second', 'ordinal.3': 'third', 'ordinal.4': 'fourth', 'ordinal.5': 'fifth',
                 'throw.invalidDateTime': 'Invalid date/time format',
                 'throw.conflictCheck': 'Conflict check failed: {err}',
+                'throw.requestTimeout': 'no response after {n} seconds',
 
                 // ===== 我的行事曆頁籤 =====
                 'mycal.tab.table': 'Weekly Table',
@@ -3230,6 +3243,7 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                 'mycal.booking.recurringLabel': 'Recurring booking',
                 'mycal.booking.recurringNote': "Use the weekly table's form for recurring bookings",
                 'mycal.booking.confirm': 'Confirm Booking',
+                'mycal.booking.processing': 'Processing…',
                 'mycal.booking.hintPickDateRoom': 'Please choose a date and room',
                 'mycal.booking.hintTaken': '{room} is already booked for this time',
                 'mycal.booking.hintFree': '{room} is free · {n} min',
@@ -3348,8 +3362,8 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                 'modal.meetingDetails': '會議詳情',
                 'modal.bookingFailed': '預約失敗',
                 'modal.bookingFailedConflict': '預約失敗 - 時間衝突',
+                'modal.bookingUnknown': '不確定有沒有訂成',
                 'modal.updateFailed': '更新失敗',
-                'modal.saveFailed': '儲存失敗',
                 'modal.deleteFailed': '刪除失敗',
                 'modal.initFailed': '初始化失敗',
                 'modal.connFailed': '連不到預約系統',
@@ -3375,6 +3389,10 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                 'detail.period': '期間：',
                 'detail.created': '建立場次：',
                 'detail.failedDates': '部分日期預約失敗：',
+                'detail.takenDates': '剛剛被別人訂走：',
+                'detail.bookedDates': '已訂成：',
+                'detail.unknownDates': '不確定有沒有訂成，請重新整理頁面確認：',
+                'detail.unsentDates': '還沒送出：',
                 'detail.sessions': '{n} 場',
                 'detail.bookings': '{n} 個預約',
                 'recurring.deleteTitle': '確定要刪除此行程嗎？',
@@ -3441,8 +3459,16 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                 'error.allFailed': '所有預約都未能成功建立。<br><br>失敗的日期：<br>{dates}<br><br>請檢查網路連線或稍後重試。',
                 'error.submitUnexpected': '提交預約時發生未預期的錯誤：<br><strong>{err}</strong><br><br>請重新整理頁面後再試，或聯絡系統管理員。',
                 'error.loadFail': '無法載入預約資料: {err}',
-                'error.saveFail': '無法儲存預約: {err}',
                 'error.slotTaken': '這個會議室的該時段剛剛已被預約。<br><br>可能有人在你填表的同時完成了預約。請重新整理頁面後改選其他時段。',
+                'error.slotTakenByOther': '這個時段剛剛被別人訂走，你的這筆沒有訂成。',
+                'error.slotTakenDates': '以下日期剛剛被別人訂走，沒有訂成：<br>{dates}',
+                'error.saveFailedDates': '以下日期沒有寫入成功，請檢查網路連線或稍後重試：<br>{dates}',
+                'error.scheduleRefreshed': '週表已更新，請改選其他時段或會議室；你填的內容都還在。',
+                'error.scheduleStale': '請重新整理頁面，再改選其他時段或會議室。',
+                'error.reloadAfterSave': '沒有抓到最新的預約，請重新整理頁面。',
+                'error.resultUnknown': '等太久沒有回應，不確定有沒有訂成，請重新整理頁面確認。',
+                'error.resultUnknownDates': '以下日期等太久沒有回應，不確定有沒有訂成，請重新整理頁面確認：<br>{dates}',
+                'error.notSentDates': '以下日期還沒送出：<br>{dates}',
                 'error.deleteFail': '無法刪除預約: {err}',
                 'error.updateFail': '無法更新預約：{err}',
                 'error.partialUpdate': '部分更新時發生錯誤：{err}',
@@ -3476,6 +3502,7 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                 'ordinal.1': '第一個', 'ordinal.2': '第二個', 'ordinal.3': '第三個', 'ordinal.4': '第四個', 'ordinal.5': '第五個',
                 'throw.invalidDateTime': '無效的日期時間格式',
                 'throw.conflictCheck': '衝突檢測失敗：{err}',
+                'throw.requestTimeout': '等了 {n} 秒沒有回應',
 
                 // ===== 我的行事曆頁籤 =====
                 'mycal.tab.table': '週表',
@@ -3539,6 +3566,7 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                 'mycal.booking.recurringLabel': '週期性預約',
                 'mycal.booking.recurringNote': '週期性請用週表的表單',
                 'mycal.booking.confirm': '確認預約',
+                'mycal.booking.processing': '處理中…',
                 'mycal.booking.hintPickDateRoom': '請選日期與會議室',
                 'mycal.booking.hintTaken': '{room} 這段時間已被預約',
                 'mycal.booking.hintFree': '{room} 空著 · {n} 分鐘',
@@ -4910,11 +4938,12 @@ function cancelEdit() {
                 });
         }
 
-        // 載入預約資料
-async function loadBookings() {
+        // 載入預約資料，回傳有沒有成功
+        // quiet：失敗時不跳視窗，交給呼叫端決定怎麼說；signal：可選的 AbortSignal，用來取消等太久的請求
+async function loadBookings({ quiet = false, signal } = {}) {
     if (!supabaseClient) {
-        showModal(t('modal.notConnected'), t('error.dbNotConnected'));
-        return;
+        if (!quiet) showModal(t('modal.notConnected'), t('error.dbNotConnected'));
+        return false;
     }
 
     try {
@@ -4950,13 +4979,15 @@ async function loadBookings() {
 
         // 用本地日期格式化（formatDate），不要用 formatDateForDB／toISOString：
         // 後者在 UTC+8 會把本地午夜換算成前一天，邊界月份的月底那天會從查詢範圍消失。
-        const { data, error } = await supabaseClient
+        let query = supabaseClient
             .from('bookings')
             .select('*')
             .gte('date', formatDate(queryStart))
             .lte('date', formatDate(queryEnd))
             .order('date', { ascending: true })
             .order('start_time', { ascending: true });
+        if (signal) query = query.abortSignal(signal);
+        const { data, error } = await query;
 
         if (error) {
             throw error;
@@ -4970,15 +5001,42 @@ async function loadBookings() {
         updateStatus('connected', t('status.connected'));
 
         console.log(`載入 ${bookings.length} 筆預約資料（固定範圍）`);
+        return true;
 
     } catch (error) {
         console.error('載入資料失敗:', error);
         updateStatus('error', t('status.loadFailed'));
-        showModal(t('modal.loadFailed'), t('error.loadFail', { err: error.message }));
+        if (!quiet) showModal(t('modal.loadFailed'), t('error.loadFail', { err: error.message }));
+        return false;
     } finally {
         showLoading(false);
     }
 }
+
+        // 送出流程每個請求最多等多久。沒有上限的話，連線卡住時畫面會一直停在處理中，要等瀏覽器自己斷線
+        const BOOKING_REQUEST_TIMEOUT_MS = 15000; // 查空檔、寫入一筆
+        const BOOKING_RELOAD_TIMEOUT_MS = 3000;   // 結果出來後重抓資料：結果訊息在等它，所以短一點
+
+        // 發一個請求，超過 ms 就取消。send(signal) 要把 signal 接進請求；timedOut 是回來之前有沒有到時間
+        async function withTimeout(ms, send) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), ms);
+            try {
+                const response = await send(controller.signal);
+                return { response, timedOut: controller.signal.aborted };
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
+        // 送出新預約後重抓資料，回傳有沒有抓到。抓不到不跳載入失敗，由呼叫端在同一則結果訊息裡請使用者重新整理
+        // 逾時就取消請求，之後晚到的資料也不該再動畫面
+        // takenDate：第一個被別人訂走的日期，週表翻到那一週，使用者關掉訊息就看得到對方那筆
+        async function refreshAfterSubmit(takenDate) {
+            if (takenDate) mycalJumpTableToWeek(takenDate, { reloadIfEmpty: false });
+            const { response: refreshed } = await withTimeout(BOOKING_RELOAD_TIMEOUT_MS, signal => loadBookings({ quiet: true, signal }));
+            return refreshed;
+        }
 
         // 判斷是否為資料庫層擋下的時段衝突
         // 23P01 = EXCLUDE 約束（時段重疊）、23505 = UNIQUE 約束（完全相同時段）
@@ -4987,20 +5045,20 @@ async function loadBookings() {
             return error?.code === '23P01' || error?.code === '23505';
         }
 
-        // 新增預約
-        // onError 可選：失敗時怎麼顯示交給呼叫端決定（日曆彈窗要把錯誤顯示在彈窗內，
-        // 不能用 showModal——它會被日曆彈窗蓋住）。不傳時維持原本的 showModal 行為，側欄不受影響。
-        async function saveBooking(booking, onError) {
-            const reportError = onError || showModal;
+        // 新增一筆預約。只回報結果，不自己顯示訊息：一次送出可能寫很多筆，由呼叫端全部跑完後只顯示一則
+        // 回傳 { record, reason }：成功時 record 是新資料列（「我的行事曆」要用 id 標黃）；
+        // 失敗時 record 是 null，reason 是 'taken'（被別人先訂走）、'unknown'（逾時：伺服器可能已經寫進去了，
+        // 只是沒回應，不能說沒訂成）或 'error'（斷線、伺服器錯誤等）
+        async function saveBooking(booking) {
             if (!supabaseClient) {
-                reportError(t('modal.notConnected'), t('error.dbNotConnected'));
-                return false;
+                return { record: null, reason: 'error' };
             }
 
+            let timedOut = false;
             try {
                 showLoading(true);
 
-                const { data, error } = await supabaseClient
+                const outcome = await withTimeout(BOOKING_REQUEST_TIMEOUT_MS, signal => supabaseClient
                     .from('bookings')
                     .insert([{
                         date: booking.date,
@@ -5011,23 +5069,21 @@ async function loadBookings() {
                         organizer: booking.organizer,
                         attendees: booking.attendees || null
                     }])
-                    .select();
+                    .select()
+                    .abortSignal(signal));
+                timedOut = outcome.timedOut;
+                const { data, error } = outcome.response;
 
                 if (error) {
                     throw error;
                 }
 
                 console.log('預約儲存成功:', data[0]);
-                return data[0]; // 真值，呼叫端既有的 if(success) 判斷不受影響；「我的行事曆」需要新記錄的 id 來標黃
+                return { record: data[0], reason: null };
 
             } catch (error) {
                 console.error('儲存預約失敗:', error);
-                if (isSlotConflictError(error)) {
-                    reportError(t('modal.bookingFailedConflict'), t('error.slotTaken'));
-                } else {
-                    reportError(t('modal.saveFailed'), t('error.saveFail', { err: error.message }));
-                }
-                return false;
+                return { record: null, reason: isSlotConflictError(error) ? 'taken' : timedOut ? 'unknown' : 'error' };
             } finally {
                 showLoading(false);
             }
@@ -6655,17 +6711,18 @@ async function checkRecurringConflicts(recurringDates, room, startTime, endTime,
     try {
         console.log('開始衝突檢測:', { recurringDates, room, startTime, endTime, excludeIds });
         
-        const { data, error } = await supabaseClient
+        const { response: { data, error }, timedOut } = await withTimeout(BOOKING_REQUEST_TIMEOUT_MS, signal => supabaseClient
             .from('bookings')
             .select('*')
             .in('date', recurringDates)
-            .eq('room', room);
-        
+            .eq('room', room)
+            .abortSignal(signal));
+
         if (error) {
             console.error('衝突檢查失敗:', error);
-            throw error;
+            throw timedOut ? new Error(t('throw.requestTimeout', { n: BOOKING_REQUEST_TIMEOUT_MS / 1000 })) : error;
         }
-        
+
         console.log('查詢到的相同會議室預約:', data);
         
         const conflicts = [];
@@ -7061,11 +7118,15 @@ function resetForm() {
 // 檢查衝突並批量寫入：側欄 submitBooking() 與「我的行事曆」新增彈窗共用，
 // 確保時段防撞三層（呼叫端的 isSubmitting 重入鎖、這裡的 checkRecurringConflicts、saveBooking）走同一條路徑。
 // 回傳 null 表示衝突或檢查失敗（原因已顯示，呼叫端不用再處理）；
-// 否則回傳 { successCount, failedDates, savedRecords }，savedRecords 是 saveBooking() 回傳的已寫入資料列。
-// onError 可選 (title, message) => void：預設 showModal（側欄行為不變）。
+// 否則回傳 { successCount, savedRecords, takenDates, otherDates, unknownDates, unsentDates, refreshed }：
+// savedRecords 是已寫入的資料列；其餘日期分成 takenDates（被別人先訂走）、otherDates（斷線等，沒寫成）、
+// unknownDates（寫入逾時，可能寫進去了）、unsentDates（逾時後不再送的）；refreshed 是寫完後有沒有重抓到資料
+// （全部都是斷線等原因時不重抓，一律 false）。
+// 寫入階段的結果不在這裡顯示，由呼叫端用 buildBookingFailure()／buildResultNoteLines() 出一則訊息。
+// onError 可選 (title, message, { taken }) => void：預設 showModal（側欄行為不變）；taken＝原因是時段被別人訂走。
 // 「我的行事曆」新增彈窗傳自己的顯示函式，因為 showModal 的 #bookingModal 會被日曆彈窗蓋住看不到。
 async function checkAndSaveBookings(datesToBook, room, startTime, endTime, title, organizer, attendees, onError) {
-    const reportError = onError || showModal;
+    const reportError = onError || ((errTitle, message) => showModal(errTitle, message)); // showModal 的第三個參數是確認回呼，不能把 { taken } 傳進去
     console.log('開始檢查衝突...');
     try {
         const conflicts = await checkRecurringConflicts(datesToBook, room, startTime, endTime);
@@ -7078,7 +7139,10 @@ async function checkAndSaveBookings(datesToBook, room, startTime, endTime, title
                 conflictMessage += `📋 ${escapeHtml(conflict.booking.title || '')}<br>`;
                 conflictMessage += `👤 ${escapeHtml(conflict.booking.organizer || '')}<br><br>`;
             });
-            reportError(t('modal.bookingFailedConflict'), conflictMessage);
+            // 先重抓再顯示：訊息要照有沒有抓到決定怎麼說。查詢結果沒有排序，最早那天要自己挑
+            const refreshed = await refreshAfterSubmit(conflicts.map(c => c.date).sort()[0]);
+            conflictMessage += t(refreshed ? 'error.scheduleRefreshed' : 'error.scheduleStale');
+            reportError(t('modal.bookingFailedConflict'), conflictMessage, { taken: true });
             return null;
         }
         console.log('衝突檢查通過');
@@ -7090,10 +7154,13 @@ async function checkAndSaveBookings(datesToBook, room, startTime, endTime, title
 
     console.log('開始儲存預約...');
     let successCount = 0;
-    let failedDates = [];
+    let takenDates = [];
+    let otherDates = [];
+    let unknownDates = [];
+    let unsentDates = [];
     let savedRecords = [];
 
-    for (const bookingDate of datesToBook) {
+    for (const [i, bookingDate] of datesToBook.entries()) {
         try {
             const booking = {
                 date: bookingDate,
@@ -7105,23 +7172,66 @@ async function checkAndSaveBookings(datesToBook, room, startTime, endTime, title
                 attendees: attendees
             };
 
-            const saved = await saveBooking(booking, onError);
+            const { record: saved, reason } = await saveBooking(booking);
             if (saved) {
                 successCount++;
                 savedRecords.push(saved);
                 // 自己剛新增的這筆，Realtime 回音回來時不通知自己（README 第 17 條）
                 if (typeof mycalMarkLocalEdit === 'function') mycalMarkLocalEdit(saved.id);
                 console.log(`預約成功: ${bookingDate}`);
+            } else if (reason === 'unknown') {
+                // 連線已經卡住，再送下去每一筆都可能再等一次逾時，而且會多出更多不確定的日期
+                unknownDates.push(bookingDate);
+                unsentDates = datesToBook.slice(i + 1);
+                console.log(`預約逾時，停止送出後面 ${unsentDates.length} 筆: ${bookingDate}`);
+                break;
             } else {
-                failedDates.push(bookingDate);
-                console.log(`預約失敗: ${bookingDate}`);
+                (reason === 'taken' ? takenDates : otherDates).push(bookingDate);
+                console.log(`預約失敗: ${bookingDate}（${reason}）`);
             }
         } catch (error) {
-            failedDates.push(bookingDate);
+            otherDates.push(bookingDate);
             console.error(`儲存預約失敗 (${bookingDate}):`, error);
         }
     }
-    return { successCount, failedDates, savedRecords };
+    const refreshed = successCount > 0 || takenDates.length > 0 || unknownDates.length > 0
+        ? await refreshAfterSubmit(takenDates[0]) : false;
+    return { successCount, savedRecords, takenDates, otherDates, unknownDates, unsentDates, refreshed };
+}
+
+// 一筆都沒確定訂成時要顯示的那一則訊息，側欄與「我的行事曆」共用。規則與範例表見 docs/預約規則.md
+function buildBookingFailure({ takenDates, otherDates, unknownDates, unsentDates, refreshed }) {
+    if (takenDates.length === 0 && unknownDates.length === 0) {
+        return { title: t('modal.bookingFailed'), message: t('error.allFailed', { dates: otherDates.join('<br>') }) };
+    }
+    const single = takenDates.length + otherDates.length + unknownDates.length + unsentDates.length === 1;
+    const list = dates => ({ dates: dates.join('<br>') });
+    const parts = [];
+    if (takenDates.length > 0) parts.push(single ? t('error.slotTakenByOther') : t('error.slotTakenDates', list(takenDates)));
+    if (otherDates.length > 0) parts.push(t('error.saveFailedDates', list(otherDates)));
+    if (unknownDates.length > 0) parts.push(single ? t('error.resultUnknown') : t('error.resultUnknownDates', list(unknownDates)));
+    if (unsentDates.length > 0) parts.push(t('error.notSentDates', list(unsentDates)));
+    if (takenDates.length > 0) parts.push(t(refreshed ? 'error.scheduleRefreshed' : 'error.scheduleStale'));
+    const titleKey = unknownDates.length > 0 ? 'modal.bookingUnknown'
+        : otherDates.length === 0 ? 'modal.bookingFailedConflict' : 'modal.bookingFailed';
+    return { title: t(titleKey), message: parts.join('<br><br>') };
+}
+
+// 有訂成時，結果視窗尾端多列的幾行：沒訂到的日期依原因各一行，沒重抓到資料再加一句請重新整理；
+// 全部訂成而且有重抓到時是空陣列
+function buildResultNoteLines({ savedRecords, takenDates, otherDates, unknownDates, unsentDates, refreshed }) {
+    const lines = [];
+    const addDates = (key, dates) => {
+        if (dates.length > 0) lines.push(`<strong>${escapeHtml(t(key))}</strong> ${escapeHtml(dates.join(', '))}`);
+    };
+    if (unknownDates.length > 0) addDates('detail.bookedDates', savedRecords.map(r => r.date)); // 有不確定的，就把確定的也列出來對照
+    addDates('detail.takenDates', takenDates);
+    addDates('detail.failedDates', otherDates);
+    addDates('detail.unknownDates', unknownDates);
+    addDates('detail.unsentDates', unsentDates);
+    if (!refreshed && takenDates.length > 0) lines.push(escapeHtml(t('error.scheduleStale')));
+    else if (!refreshed && unknownDates.length === 0) lines.push(escapeHtml(t('error.reloadAfterSave'))); // 不確定的那行已經請使用者重新整理
+    return lines;
 }
 
 // 預約提交函數 - 完整繁體中文版本
@@ -7182,7 +7292,7 @@ async function submitBooking() {
         // 檢查衝突＋批量儲存：抽成 checkAndSaveBookings()，「我的行事曆」新增彈窗共用同一條路徑
         const saveResult = await checkAndSaveBookings(datesToBook, room, startTime, endTime, title, organizer, attendees);
         if (!saveResult) return; // 已由 checkAndSaveBookings 顯示衝突或錯誤原因
-        const { successCount, failedDates } = saveResult;
+        const { successCount } = saveResult;
 
         // 顯示結果
         if (successCount > 0) {
@@ -7247,12 +7357,9 @@ if (recurringTypeValue === 'weekly') {
                 const recurringDetailLines = [
                     `<strong>${escapeHtml(t('detail.frequency'))}</strong> ${escapeHtml(frequencyText)}`,
                     `<strong>${escapeHtml(t('detail.period'))}</strong> ${escapeHtml(periodText)}`,
-                    `<strong>${escapeHtml(t('detail.created'))}</strong> ${escapeHtml(t('detail.sessions', { n: successCount }))}`
+                    `<strong>${escapeHtml(t('detail.created'))}</strong> ${escapeHtml(t('detail.sessions', { n: successCount }))}`,
+                    ...buildResultNoteLines(saveResult)
                 ];
-
-                if (failedDates.length > 0) {
-                    recurringDetailLines.push(`<strong>${escapeHtml(t('detail.failedDates'))}</strong> ${escapeHtml(failedDates.join(', '))}`);
-                }
 
                 successMessage = appendMessageDetails(
                     buildBookingDetailMessage({
@@ -7266,26 +7373,25 @@ if (recurringTypeValue === 'weekly') {
                     recurringDetailLines
                 );
             } else {
-                successMessage = buildBookingDetailMessage({
-                    title,
-                    date,
-                    startTime,
-                    endTime,
-                    room,
-                    organizer,
-                    attendees
-                });
+                successMessage = appendMessageDetails(
+                    buildBookingDetailMessage({
+                        title,
+                        date,
+                        startTime,
+                        endTime,
+                        room,
+                        organizer,
+                        attendees
+                    }),
+                    buildResultNoteLines(saveResult)
+                );
             }
-            
+
             showModal(t('modal.meetingDetails'), successMessage, null, { enableActions: true });
             resetForm();
-
-            // 重新載入資料以確保同步
-            setTimeout(() => {
-                loadBookings();
-            }, 1000);
         } else {
-            showModal(t('modal.bookingFailed'), t('error.allFailed', { dates: failedDates.join('<br>') }));
+            const failure = buildBookingFailure(saveResult);
+            showModal(failure.title, failure.message);
         }
 
     } catch (error) {
@@ -8173,6 +8279,8 @@ let mycalCurrentCols = [];
 const mycalModalStack = [];
 let mycalSkipPop = 0;
 let mycalDetailOpenId = null; // 詳情彈窗目前顯示的預約 id；Realtime 重繪要靠它判斷那筆是否被刪了
+let mycalBookingBusy = false; // 新增彈窗送出中，用 mycalSetBookingBusy() 切換
+let mycalBookingError = null; // 新增彈窗正顯示送出失敗的紅字時 { key, taken }：key＝送出那一格的 mycalBookingSlotKey()、taken＝被別人訂走
 
 // ---------- 資料：只讀全域 bookings，前端篩選 ----------
 function mycalBookingsOnDate(ds) {
@@ -8212,6 +8320,9 @@ function mycalOpenModal(el, focusSel) {
     if (f) setTimeout(() => f.focus(), 30);
 }
 function mycalCloseTop(fromPop) {
+    // 送出中先不關，讓使用者看到結果。返回鍵例外、照樣關（結果改用結果視窗顯示，見 mycalSubmitBooking()）：
+    // 要攔它得在返回事件裡補一筆歷史紀錄，Chrome 會跳過這種沒有使用者操作就加進來的紀錄，下一次返回就直接離開網站
+    if (mycalBookingBusy && !fromPop && mycalModalStack[mycalModalStack.length - 1]?.id === 'mycalBookingModal') return;
     const el = mycalModalStack.pop();
     if (!el) return;
     el.hidden = true;
@@ -8952,14 +9063,16 @@ function mycalDetailDelete() {
 }
 // 直接跳到任意週：changeWeek() 只能 ±1 週步進，跳到週期預約隨機落在哪一週需要一次到位；
 // 收尾步驟（updateWeekDisplay/updateTodayButtonState/updateSchedule/按需 reload）照抄 changeWeek()
-function mycalJumpTableToWeek(dateStr) {
+// reloadIfEmpty: false 給自己會重抓的呼叫端用，不然這裡的重抓失敗會另外跳「載入失敗」
+function mycalJumpTableToWeek(dateStr, { reloadIfEmpty = true } = {}) {
     const targetMonday = mycalMondayOf(mycalParseDate(dateStr));
     const weeksDiff = Math.round((targetMonday - todayWeekStart) / (7 * 24 * 60 * 60 * 1000));
-    if (weeksDiff < -WEEK_RANGE_BACK || weeksDiff > WEEK_RANGE_FORWARD) return; // 理論上不會發生：可瀏覽範圍已跟 WEEK_RANGE 對齊
+    if (weeksDiff < -WEEK_RANGE_BACK || weeksDiff > WEEK_RANGE_FORWARD) return; // 週期預約後面幾次、側欄手選的日期可能超出週表能翻到的範圍，留在原本那週
     currentWeekStart = targetMonday;
     updateWeekDisplay();
     updateTodayButtonState();
     updateSchedule();
+    if (!reloadIfEmpty) return;
     const weekDates = getWeekDates(currentWeekStart);
     const hasDataForWeek = weekDates.some(date => bookings.some(b => b.date === formatDate(date)));
     if (!hasDataForWeek && supabaseClient) loadBookings();
@@ -9009,6 +9122,8 @@ function mycalTimeOpts(from, to, sel) {
     return h;
 }
 function mycalOpenBooking(opts) {
+    // 上一筆送出中、視窗被返回鍵關掉了：同一份表單要等它跑完才能再用
+    if (mycalBookingBusy) { mycalToast(t('mycal.booking.processing')); return; }
     const date = opts.date, s = opts.s, e = opts.e, room = opts.room;
     document.getElementById('mycalFDate').value = date;
     document.getElementById('mycalFStart').innerHTML = mycalTimeOpts(MYCAL_DAY_START, MYCAL_DAY_END - MYCAL_STEP, s);
@@ -9024,6 +9139,7 @@ function mycalOpenBooking(opts) {
     // 週檢視點進來沒有指定會議室：挑第一間空的
     const chosen = room || ((MYCAL_ROOMS.find(r => mycalIsFree(date, r.id, s, e))) || {}).id || '';
     mycalRenderRooms(chosen);
+    mycalBookingError = null;
     mycalValidate();
     mycalOpenModal(document.getElementById('mycalBookingModal'), '#mycalFTitle');
 }
@@ -9035,11 +9151,42 @@ function mycalRenderRooms(selected) {
         return `<option value="${escapeHtml(r.id)}"${r.id === selected ? ' selected' : ''}>${escapeHtml(tRoom(r.id))}${free ? '' : escapeHtml(t('mycal.booking.roomTaken'))}</option>`;
     }).join('');
 }
+// 決定「訂哪一格」的欄位（日期、時間、會議室、週期）目前的值；主題、與會者不影響有沒有空
+function mycalBookingSlotKey() {
+    return ['mycalFDate', 'mycalFStart', 'mycalFEnd', 'mycalFRoom', 'mycalFRecurType', 'mycalFRecurWeeks']
+        .map(id => document.getElementById(id).value)
+        .concat(document.getElementById('mycalFRecurring').checked)
+        .join('|');
+}
+// 送出中：欄位全部停用（不然結果出來時，畫面上選的可能不是送出的那一格）、顯示「處理中」
+function mycalSetBookingBusy(busy) {
+    mycalBookingBusy = busy;
+    for (const el of document.getElementById('mycalBookingForm').elements) el.disabled = busy;
+    mycalValidate();
+}
 function mycalValidate() {
     const date = document.getElementById('mycalFDate').value;
     const s = +document.getElementById('mycalFStart').value, e = +document.getElementById('mycalFEnd').value;
     const room = document.getElementById('mycalFRoom').value;
     const hint = document.getElementById('mycalFreeHint');
+    const confirmBtn = document.getElementById('mycalConfirmBtn');
+    confirmBtn.textContent = t(mycalBookingBusy ? 'mycal.booking.processing' : 'mycal.booking.confirm');
+    if (mycalBookingBusy) {
+        hint.textContent = t('mycal.booking.processing');
+        hint.className = 'mycal-hint';
+        confirmBtn.disabled = true;
+        return false;
+    }
+    // 送出失敗的紅字要留到使用者改了要訂的那一格：即時更新、改主題也會呼叫這裡，而本地 bookings 可能沒抓到
+    // 對方那筆，重算會變成「空著」、跟剛說的「被別人訂走」相反。
+    // 只有被別人訂走才鎖住送出鈕；斷線、逾時這些，同一格可以直接再送
+    if (mycalBookingError) {
+        if (mycalBookingError.key === mycalBookingSlotKey()) {
+            confirmBtn.disabled = mycalBookingError.taken || !document.getElementById('mycalFTitle').value.trim();
+            return !mycalBookingError.taken;
+        }
+        mycalBookingError = null;
+    }
     const isRecurring = document.getElementById('mycalFRecurring').checked;
     const recurType = document.getElementById('mycalFRecurType').value;
     const recurWeeks = parseInt(document.getElementById('mycalFRecurWeeks').value, 10);
@@ -9057,7 +9204,7 @@ function mycalValidate() {
         hint.className = 'mycal-hint mycal-ok'; ok = true;
     }
     else { hint.textContent = t('mycal.booking.hintFree', { room: tRoom(room), n: e - s }); hint.className = 'mycal-hint mycal-ok'; ok = true; }
-    document.getElementById('mycalConfirmBtn').disabled = !(ok && document.getElementById('mycalFTitle').value.trim());
+    confirmBtn.disabled = !(ok && document.getElementById('mycalFTitle').value.trim());
     return ok;
 }
 function mycalRenderChips() {
@@ -9124,18 +9271,21 @@ async function mycalSubmitBooking(e) {
     // 跟側欄共用同一顆重入鎖：衝突檢查到寫入之間的空窗雙擊，兩邊都會被擋下
     if (isSubmitting) { console.log('預約提交中，忽略重複點擊'); return; }
     isSubmitting = true;
-    showLoading(true);
-    const confirmBtn = document.getElementById('mycalConfirmBtn');
-    confirmBtn.disabled = true;
+    showLoading(true); // 載入遮罩在週表頁籤裡、這裡看不到，彈窗自己的「處理中」由 mycalValidate() 畫
+    const slotKey = mycalBookingSlotKey();
+    mycalSetBookingBusy(true);
     // 日曆彈窗開著時 showModal 的 #bookingModal 會被蓋住看不到，
     // 失敗一律改寫進彈窗自己的提示行（右上角 #mycalFreeHint），紅字、文案跟側欄一樣；彈窗維持開啟、輸入保留。
-    // 蓋掉 hint 之後就不會再顯示送出前的「空著」字樣；使用者改動任何欄位會重新觸發 mycalValidate() 蓋掉錯誤。
-    let formError = false;
+    // 紅字留到使用者改了日期、時間、會議室或週期，才由 mycalValidate() 重新判定。
     const hint = document.getElementById('mycalFreeHint');
-    const mycalReportError = (errTitle, message) => {
-        formError = true;
+    const popupOpen = () => mycalModalStack.includes(document.getElementById('mycalBookingModal'));
+    const mycalReportError = (errTitle, message, { taken = false } = {}) => {
+        if (!popupOpen()) { showModal(errTitle, message); return; } // 處理中按返回鍵把彈窗關掉了，提示行看不到
         hint.innerHTML = message;
         hint.className = 'mycal-hint mycal-bad';
+        mycalBookingError = { key: slotKey, taken };
+        // 提示行在彈窗最上方，手機要捲到底才按得到送出，不捲回去就看不到結果
+        hint.closest('.mycal-dialog').scrollTop = 0;
     };
     try {
         const date = document.getElementById('mycalFDate').value;
@@ -9169,29 +9319,32 @@ async function mycalSubmitBooking(e) {
             return;
         }
 
-        // 共用函式：checkRecurringConflicts → saveBooking（isSlotConflictError 轉 error.slotTaken）都在裡面；
+        // 共用函式：checkRecurringConflicts → saveBooking（isSlotConflictError 分出被搶）→ 重抓資料，都在裡面；
         // 全部日期一起做衝突檢查，撞到任何一筆就整批不寫，跟側欄現行行為一致
         const result = await checkAndSaveBookings(datesToBook, room, startTime, endTime, title, organizer, attendeesStr, mycalReportError);
         if (!result) return; // 已由 mycalReportError 顯示衝突／錯誤原因，彈窗維持開啟
         if (result.successCount > 0) {
             const saved = result.savedRecords[0];
-            mycalCloseTop(false);
+            mycalBookingBusy = false; // 結果出來了，彈窗可以關
+            if (popupOpen()) mycalCloseTop(false); // 已經被返回鍵關掉的話，最上層可能是使用者後來開的別的視窗
             // 週期第一次可能正是失敗的那天，游標要跟著第一筆成功的紀錄走，黃色落格才看得到
             mycalState.cursor = mycalParseDate(saved && saved.date ? saved.date : date);
             mycalState.highlightId = saved ? saved.id : null;
-            await loadBookings(); // 內部會呼叫 mycalOnDataChanged() 重繪（沿用上面設好的 cursor/highlight）
-            if (result.failedDates.length > 0) {
-                // 部分失敗（通常是第 1 層檢查通過後，第 3 層 DB 防撞在寫入時擋下其中幾筆）：
-                // 跟側欄一樣用 showModal 列出沒訂到的日期（同一份文案、同一個函式，不另寫一套），
-                // 不再顯示「已新增 N 筆」的 toast，免得跟這個 modal 矛盾
-                const partialFailMessage = appendMessageDetails(
-                    buildBookingDetailMessage({ title, startTime, endTime, room, organizer, attendees: attendeesStr }),
+            // 資料剛剛已經重抓過，這裡只是用上面設好的 cursor/highlight 重繪
+            mycalOnDataChanged();
+            const noteLines = buildResultNoteLines(result);
+            if (noteLines.length > 0) {
+                // 部分失敗（通常是第 1 層檢查通過後，第 3 層 DB 防撞在寫入時擋下其中幾筆），或訂成了但重抓失敗：
+                // 跟側欄一樣用 showModal 說明（同一份文案、同一個函式，不另寫一套），
+                // 不再顯示「已新增 N 筆」的 toast，免得跟這個 modal 矛盾，也免得要使用者重新整理的那句幾秒就消失
+                const resultMessage = appendMessageDetails(
+                    buildBookingDetailMessage({ title, date: isRecurring ? '' : date, startTime, endTime, room, organizer, attendees: attendeesStr }),
                     [
-                        `<strong>${escapeHtml(t('detail.created'))}</strong> ${escapeHtml(t('detail.sessions', { n: result.successCount }))}`,
-                        `<strong>${escapeHtml(t('detail.failedDates'))}</strong> ${escapeHtml(result.failedDates.join(', '))}`
+                        isRecurring ? `<strong>${escapeHtml(t('detail.created'))}</strong> ${escapeHtml(t('detail.sessions', { n: result.successCount }))}` : '',
+                        ...noteLines
                     ]
                 );
-                showModal(t('modal.meetingDetails'), partialFailMessage, null, { enableActions: true });
+                showModal(t('modal.meetingDetails'), resultMessage, null, { enableActions: true });
             } else if (isRecurring) {
                 mycalToast(t('mycal.toast.addedRecurring', { n: result.successCount, title: title, room: tRoom(room), start: startTime, end: endTime }));
             } else {
@@ -9203,14 +9356,15 @@ async function mycalSubmitBooking(e) {
                 document.getElementById('mycalView')?.classList.remove('mycal-spotlight');
                 document.querySelectorAll('.mycal-new').forEach(el => el.classList.remove('mycal-new'));
             }, 2600);
+        } else {
+            // 一筆都沒訂成：原因寫進提示行，彈窗維持開啟
+            const failure = buildBookingFailure(result);
+            mycalReportError(failure.title, failure.message, { taken: result.takenDates.length > 0 });
         }
-        // successCount === 0：saveBooking() 已透過 mycalReportError 顯示原因，彈窗維持開啟即可
     } finally {
         isSubmitting = false;
         showLoading(false);
-        // 剛顯示完錯誤時不要立刻用 mycalValidate() 蓋掉：它讀的是本地（可能過期的）bookings，
-        // 會把使用者看不懂的錯誤又換回「空著」。維持鎖住，等使用者改欄位才自然重算。
-        confirmBtn.disabled = formError ? true : !mycalValidate();
+        mycalSetBookingBusy(false); // 剛顯示了失敗訊息的話，紅字會留著（見 mycalBookingError）
     }
 }
 

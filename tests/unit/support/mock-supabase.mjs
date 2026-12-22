@@ -167,7 +167,26 @@ class FakeBookingsTable {
     return rows;
   }
 
+  /**
+   * 照正式約束 bookings_no_overlap 判斷（docs/ideas/vm-migration/scripts/rebuild-schema.sql）：
+   * 同會議室、同日期、時間重疊就擋；tsrange 是半開區間，頭尾相接不算。
+   * 規則來源是建表 SQL，不是 index.html 的 timeOverlap()——被測程式改壞時這裡不能跟著壞。
+   */
+  hasOverlap(rows) {
+    return rows.some((a, i) => rows.some((b, j) => i < j
+      && a.room === b.room && a.date === b.date
+      && normalizeDbTimeString(a.start_time) < normalizeDbTimeString(b.end_time)
+      && normalizeDbTimeString(b.start_time) < normalizeDbTimeString(a.end_time)));
+  }
+
+  /** 只比「跟 changed 有關」的重疊：seed 進來的既有資料彼此重疊不關這次寫入的事。 */
+  violatesNoOverlap(changed, others) {
+    return this.hasOverlap(changed) || changed.some(c => others.some(o => this.hasOverlap([c, o])));
+  }
+
+  /** 撞到約束回 null，整批都不寫（PostgREST 一次請求＝一個交易）。 */
   insert(newRows) {
+    if (this.violatesNoOverlap(newRows, this.rows)) return null;
     const inserted = newRows.map(r => ({
       id: this.nextId++,
       ...r,
@@ -177,7 +196,27 @@ class FakeBookingsTable {
     this.rows.push(...inserted.map(r => ({ ...r })));
     return inserted;
   }
+
+  /** 修改 url 篩選到的列。撞到約束回 null、不寫入；篩選條件的處理跟 query() 同一份。 */
+  update(url, patch) {
+    const targets = new Set(this.query(url).map(r => r.id));
+    const changed = this.rows.filter(r => targets.has(r.id)).map(r => {
+      const next = { ...r, ...patch };
+      return { ...next, start_time: normalizeDbTimeString(next.start_time), end_time: normalizeDbTimeString(next.end_time) };
+    });
+    if (this.violatesNoOverlap(changed, this.rows.filter(r => !targets.has(r.id)))) return null;
+    this.rows = this.rows.map(r => changed.find(c => c.id === r.id) || r);
+    return changed;
+  }
 }
+
+// 真的 Postgres 撞到 bookings_no_overlap 時，PostgREST 回的內容（409）。
+const NO_OVERLAP_ERROR = {
+  code: SLOT_CONFLICT_CODES[0],
+  message: 'conflicting key value violates exclusion constraint "bookings_no_overlap"',
+  details: null,
+  hint: null,
+};
 
 // 假 Realtime 伺服器：跟真正的 Supabase Realtime 協定對過（用 page.routeWebSocket 攔截、
 // 不轉發真連線的方式，實際跑一次 index.html 觀察 client 送出／期待的 frame 格式探測出來的，
@@ -203,7 +242,7 @@ function createRealtimeServer() {
       try { msg = JSON.parse(typeof raw === 'string' ? raw : String(raw)); } catch (e) { return; }
       if (msg.event === 'phx_join') {
         joinTopic = msg.topic;
-        ws.send(JSON.stringify({
+        wsHandle.send(JSON.stringify({
           topic: msg.topic,
           event: 'phx_reply',
           payload: { status: 'ok', response: { postgres_changes: [{ id: subId, event: '*', schema: 'public', table: 'bookings' }] } },
@@ -250,7 +289,25 @@ export function createSupabaseMock(initialRows = []) {
   const requestLog = []; // 依時間順序記錄每次放行的請求，方便斷言先後順序（例如衝突檢查的 GET 要在 POST 之前）
   const realtime = createRealtimeServer();
   let insertHandler = null;
+  let updatesAllowed = false;
+  let readFault = null;
+  let checkGate = null; // holdInsertsUntilChecked() 設的閘門：{ remaining, opened, open }
   let latencyMs = 0;
+
+  /** 照 verdict 演失敗，回傳 true 表示這個請求已處理完。演出來的失敗是測試要的，不記違規。 */
+  async function playFault(route, verdict) {
+    if (verdict?.offline) { await route.abort('internetdisconnected'); return true; }
+    if (verdict?.serverError) {
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ message: 'internal error (fixture)', details: null, hint: null, code: 'XX000' }),
+      });
+      return true;
+    }
+    if (verdict?.hang) return true; // 不回應，讓前端自己等到逾時
+    return false;
+  }
 
   async function attach(page) {
     // F-S1：Realtime 也要 fail-closed。單一 catch-all，只有 Supabase host 的 WebSocket
@@ -333,7 +390,12 @@ export function createSupabaseMock(initialRows = []) {
           return route.abort();
         }
         requestLog.push({ method: 'GET', search: url.search });
-        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
+        const isConflictCheck = (url.searchParams.get('date') || '').startsWith('in.');
+        const kind = isConflictCheck ? 'check' : url.searchParams.has('order') ? 'load' : 'other';
+        if (readFault && await playFault(route, readFault(kind))) return;
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
+        if (isConflictCheck && checkGate && --checkGate.remaining === 0) checkGate.open();
+        return;
       }
       if (method === 'POST') {
         if (!insertHandler) {
@@ -349,6 +411,7 @@ export function createSupabaseMock(initialRows = []) {
         }
         insertCalls.push(bodyRows);
         requestLog.push({ method: 'POST', search: url.search, body: bodyRows });
+        if (checkGate) await checkGate.opened;
         let verdict;
         try {
           verdict = insertHandler(bodyRows, request);
@@ -363,10 +426,33 @@ export function createSupabaseMock(initialRows = []) {
             body: JSON.stringify({ message: 'slot conflict (fixture)', details: null, hint: null, code: verdict.conflict }),
           });
         }
+        if (await playFault(route, verdict)) return;
         const inserted = table.insert(bodyRows);
+        if (!inserted) {
+          return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify(NO_OVERLAP_ERROR) });
+        }
         return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(inserted) });
       }
-      // 本測試套件目前沒有任何情境需要 PATCH/DELETE，一律視為未預期、fail-closed。
+      if (method === 'PATCH' && updatesAllowed) {
+        // 沒帶 id 篩選的 PATCH 會改到整張表，照樣 fail-closed。
+        if (!url.searchParams.has('id')) {
+          violations.push(`PATCH 沒有 id 篩選：${url.search}`);
+          return route.abort();
+        }
+        let updated;
+        try {
+          updated = table.update(url, JSON.parse(request.postData() || '{}'));
+        } catch (e) {
+          violations.push(`PATCH 處理失敗：${e.message}（${url.search}）`);
+          return route.abort();
+        }
+        requestLog.push({ method: 'PATCH', search: url.search });
+        if (!updated) {
+          return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify(NO_OVERLAP_ERROR) });
+        }
+        return route.fulfill({ status: 204, body: '' }); // 前端的 .update() 都沒接 .select()
+      }
+      // 沒放行的 PATCH，以及所有 DELETE（目前沒有測試情境需要），一律視為未預期、fail-closed。
       violations.push(`未預期的 ${method}：${url.pathname}${url.search}`);
       return route.abort();
     });
@@ -386,14 +472,32 @@ export function createSupabaseMock(initialRows = []) {
       table.nextId = maxId + 1;
     },
     /**
-     * 放行 POST /rest/v1/bookings。customizer(bodyRows, request) 可回傳
-     * { conflict: '23P01' } 之類的物件模擬 DB 擋下衝突；不回傳（或回傳 falsy）就正常寫入。
+     * 放行 POST /rest/v1/bookings，照正式約束判斷重疊（撞到回 409／23P01、不寫入）。
+     * customizer(bodyRows, request) 可指定這一筆的結果，四種都不寫入：
+     * { conflict: '23P01' } 當作被擋、{ serverError: true } 回 500、{ offline: true } 斷線、{ hang: true } 不回應。
+     * 要演「寫進去了但沒回應」，在 customizer 裡自己 table.insert() 再回 { hang: true }。
      */
     allowInserts(customizer) {
       insertHandler = customizer || (() => undefined);
     },
     disallowInserts() {
       insertHandler = null;
+    },
+    /** 放行 PATCH（一定要帶 id 篩選），同樣照正式約束判斷重疊。 */
+    allowUpdates() {
+      updatesAllowed = true;
+    },
+    /**
+     * 讓讀取失敗。fn(kind) 回 { offline: true }／{ serverError: true }／{ hang: true }（不回應）就失敗，
+     * 回 falsy 照常。kind：'check'＝送出前查空檔、'load'＝loadBookings()、'other'＝其餘。傳 null 取消。
+     */
+    failReads(fn) {
+      readFault = fn;
+    },
+    /** 排演「兩邊都查到空檔才同時送出」：之後的寫入先扣住，等查空檔的回應送出 n 次才放行。 */
+    holdInsertsUntilChecked(n) {
+      checkGate = { remaining: n };
+      checkGate.opened = new Promise(res => { checkGate.open = res; });
     },
     /** 幫 GET／POST 加人工延遲（ms），用來撐開「衝突檢查到寫入之間的空窗」給雙擊測試用。 */
     setLatency(ms) {
@@ -463,6 +567,14 @@ export const test = base.extend({
           mock.violations.map(v => `- ${v}`).join('\n')
       );
     }
+  },
+  // 第二個頁面（另一位同事）：跟 page 共用同一份假資料、同一套攔截。依賴 page，違規由 page 收尾時一起判。
+  peerPage: async ({ page, mock }, use) => {
+    const peer = await page.context().newPage();
+    await peer.clock.setFixedTime(new Date(FIXED_NOW_UTC));
+    await mock.attach(peer);
+    await use(peer);
+    await peer.close();
   },
 });
 

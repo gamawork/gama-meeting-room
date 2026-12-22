@@ -8,7 +8,8 @@
     "test": "playwright test --config=playwright.unit.config.js",
     "test:unit": "playwright test --config=playwright.unit.config.js",
     "test:headed": "playwright test --config=playwright.unit.config.js --headed",
-    "test:ui": "playwright test --config=playwright.unit.config.js --ui"
+    "test:ui": "playwright test --config=playwright.unit.config.js --ui",
+    "try": "playwright test --config=playwright.unit.config.js --headed try.spec.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.49.0",
