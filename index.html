@@ -2713,7 +2713,7 @@ html[lang="en"] .help-zh, html:not([lang="en"]) .help-en { display: none; }
                     </ol>
                 </section>
                 <section class="help-section">
-                    <h3>🔔 桌面通知：會議有變動，馬上知道<button type="button" class="help-video-btn" data-video="https://gama-meeting-room-launch.gamawork2025.workers.dev/media/notifications-1080.mp4">▶ 看 20 秒示範</button></h3>
+                    <h3>🔔 桌面通知：會議有變動，約 1 分鐘內知道<button type="button" class="help-video-btn" data-video="https://gama-meeting-room-launch.gamawork2025.workers.dev/media/notifications-1080.mp4">▶ 看 20 秒示範</button></h3>
                     <ol>
                         <li>點名字旁邊的<b>鈴鐺</b>，瀏覽器問你要不要允許通知時，選「<b>允許</b>」。</li>
                         <li>開啟後會馬上跳一則測試通知，看到就代表設定成功。</li>
@@ -2743,7 +2743,7 @@ html[lang="en"] .help-zh, html:not([lang="en"]) .help-en { display: none; }
                 <section class="help-section help-api" hidden>
                     <h3>🔌 串接 API：用程式讀寫預約</h3>
                     <button type="button" class="help-api-copyall">全部複製</button>
-                    <p class="help-api-lead">給要寫程式或自動化工具串會議室資料的人。預約存在 <code>bookings</code> 這張表，用一般的 HTTP 請求就能讀取、新增、修改、刪除，系統畫面會即時更新。</p>
+                    <p class="help-api-lead">給要寫程式或自動化工具串會議室資料的人。預約存在 <code>bookings</code> 這張表，用一般的 HTTP 請求就能讀取、新增、修改、刪除，開著的系統畫面約 1 分鐘內會更新。</p>
                     <p class="help-api-label">1. 先設定兩個變數（網址與金鑰已自動帶入）</p>
                     <div class="help-api-code"><pre data-api-setup></pre><button type="button" class="help-api-copy">複製</button></div>
                     <p class="help-api-note">每個請求都要帶 <code>apikey</code> 與 <code>Authorization: Bearer</code> 兩個標頭，值都是金鑰。以下範例在 Mac、Linux 或 Windows 的 Git Bash 執行。</p>
@@ -2821,7 +2821,7 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                     </ol>
                 </section>
                 <section class="help-section">
-                    <h3>🔔 Desktop notifications: know right away when a meeting changes<button type="button" class="help-video-btn" data-video="https://gama-meeting-room-launch.gamawork2025.workers.dev/media/notifications-1080.mp4">▶ Watch 20s demo</button></h3>
+                    <h3>🔔 Desktop notifications: know within about 1 minute when a meeting changes<button type="button" class="help-video-btn" data-video="https://gama-meeting-room-launch.gamawork2025.workers.dev/media/notifications-1080.mp4">▶ Watch 20s demo</button></h3>
                     <ol>
                         <li>Click the <b>bell</b> next to your name, then choose <b>Allow</b> when your browser asks.</li>
                         <li>A test notification pops up right away. If you see it, you're all set.</li>
@@ -2850,7 +2850,7 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                 <section class="help-section help-api" hidden>
                     <h3>🔌 API: read and write bookings from code</h3>
                     <button type="button" class="help-api-copyall">Copy all</button>
-                    <p class="help-api-lead">For anyone connecting scripts or automation tools to room bookings. Bookings live in the <code>bookings</code> table. Plain HTTP requests can read, add, change and delete them, and the system updates live.</p>
+                    <p class="help-api-lead">For anyone connecting scripts or automation tools to room bookings. Bookings live in the <code>bookings</code> table. Plain HTTP requests can read, add, change and delete them, and open pages update within about 1 minute.</p>
                     <p class="help-api-label">1. Set two variables first (address and key are filled in for you)</p>
                     <div class="help-api-code"><pre data-api-setup></pre><button type="button" class="help-api-copy">Copy</button></div>
                     <p class="help-api-note">Every request needs both the <code>apikey</code> and <code>Authorization: Bearer</code> headers, each set to the key. The examples run on Mac, Linux, or Git Bash on Windows.</p>
@@ -4906,6 +4906,7 @@ function cancelEdit() {
                 // 建立 Supabase 客戶端
                 supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
                 console.log('Supabase 客戶端建立成功:', supabaseClient);
+                startAutoRefresh(); // 不等連線測試成功：開頁時剛好連不上，之後也要能自己恢復
 
                 // 測試連線
                 testConnection();
@@ -4967,38 +4968,18 @@ function cancelEdit() {
                     (payload) => {
                         console.log('即時更新:', payload);
                         
+                        let next = bookings;
                         if (payload.eventType === 'INSERT') {
-                            // 新增預約
-                            const newBooking = formatBookingFromDB(payload.new);
-                            // 去重：loadBookings() 可能已載入同一筆，再 push 會讓畫面出現兩列相同紀錄
-                            if (bookings.some(b => b.id === newBooking.id)) {
-                                console.log('略過重複的即時新增:', newBooking.id);
-                                return;
-                            }
-                            bookings.push(newBooking);
-                            updateSchedule();
-                            if (typeof mycalOnDataChanged === 'function') mycalOnDataChanged();
-                            // 桌面通知（README 第 17 條）：自己剛新增的不通知自己，見 mycalNotifyEvent/mycalIsLocalEdit
-                            if (typeof mycalNotifyEvent === 'function') mycalNotifyEvent('insert', null, newBooking);
+                            // 去重：loadBookings() 可能已載入同一筆，再加一次會讓畫面出現兩列相同紀錄
+                            if (!bookings.some(b => b.id === payload.new.id)) next = [...bookings, formatBookingFromDB(payload.new)];
                         } else if (payload.eventType === 'DELETE') {
-                            // 刪除預約：先取被刪那筆的完整資料給通知內容用——payload.old 通常只有 id，
-                            // 資料庫層的 old_record 沒有其餘欄位，只能靠本機既有的 bookings 陣列補
-                            const deletedBooking = bookings.find(b => b.id === payload.old.id) || null;
-                            bookings = bookings.filter(b => b.id !== payload.old.id);
-                            updateSchedule();
-                            if (typeof mycalOnDataChanged === 'function') mycalOnDataChanged();
-                            if (typeof mycalNotifyEvent === 'function') mycalNotifyEvent('delete', deletedBooking, null);
+                            next = bookings.filter(b => b.id !== payload.old.id);
                         } else if (payload.eventType === 'UPDATE') {
-                            // 更新預約：先留一份舊資料給通知比對「改前→改後」，同樣理由不能靠 payload.old
-                            const index = bookings.findIndex(b => b.id === payload.new.id);
-                            if (index !== -1) {
-                                const beforeBooking = bookings[index];
-                                bookings[index] = formatBookingFromDB(payload.new);
-                                updateSchedule();
-                                if (typeof mycalOnDataChanged === 'function') mycalOnDataChanged();
-                                if (typeof mycalNotifyEvent === 'function') mycalNotifyEvent('update', beforeBooking, bookings[index]);
-                            }
+                            next = bookings.map(b => b.id === payload.new.id ? formatBookingFromDB(payload.new) : b);
                         }
+                        // 改前的內容一律從本機資料取：payload.old 通常只有 id，不夠寫通知
+                        const changes = diffBookings(bookings, next);
+                        if (changes.length > 0) applyBookings(next, changes);
                     }
                 )
                 .subscribe((status) => {
@@ -5006,16 +4987,82 @@ function cancelEdit() {
                 });
         }
 
-        // 載入預約資料，回傳有沒有成功
+        // ---------- 週表自動更新：公司的網頁伺服器擋掉即時連線時，靠定時重抓跟上別人的異動。規則見 docs/週表更新規則.md ----------
+        const AUTO_REFRESH_INTERVAL_MS = 60000; // 上一次抓完後隔多久再抓
+        const AUTO_REFRESH_MIN_GAP_MS = 5000;   // 切回分頁時，這麼近才抓過就不抓
+        let autoRefreshTimer = null;
+        let loadsInFlight = 0;  // 還沒抓完的 loadBookings() 有幾個
+        let loadedRange = null; // 手上的資料是哪段日期抓來的 { start, end }；null 表示還沒成功載入過
+        let loadedAsOf = 0;     // 手上的資料是什麼時候送出查詢的
+
+        // 比對兩份預約資料，回傳異動清單 [{ kind: 'insert'|'update'|'delete', before, after }]。純函式。
+        // 兩份資料的查詢範圍（{ start, end }，含頭尾）不同時要一起給：只在其中一份範圍裡的日期，另一份本來就不會有，
+        // 不能當成新增或取消。不給範圍就全部都比。
+        function diffBookings(oldList, newList, oldRange = null, newRange = null) {
+            const inRange = (b, range) => !range || (b.date >= range.start && b.date <= range.end);
+            const oldById = new Map(oldList.map(b => [b.id, b]));
+            const newIds = new Set(newList.map(b => b.id));
+            const changes = [];
+            newList.forEach(after => {
+                const before = oldById.get(after.id);
+                if (!before) {
+                    if (inRange(after, oldRange)) changes.push({ kind: 'insert', before: null, after });
+                } else if (Object.keys(after).some(key => after[key] !== before[key])) {
+                    changes.push({ kind: 'update', before, after });
+                }
+            });
+            oldList.forEach(before => {
+                if (!newIds.has(before.id) && inRange(before, newRange)) changes.push({ kind: 'delete', before, after: null });
+            });
+            return changes;
+        }
+
+        // 換上新的預約資料、重繪，再對每一筆異動走同一套桌面通知。即時連線與整批重抓都走這裡
+        // next 要是新的陣列，不要在 bookings 上直接改：loadBookings() 靠「還是不是同一個陣列」判斷抓的途中資料有沒有變
+        function applyBookings(next, changes) {
+            bookings = next;
+            updateSchedule();
+            if (typeof mycalOnDataChanged === 'function') mycalOnDataChanged();
+            if (typeof mycalNotifyEvent === 'function') changes.forEach(c => mycalNotifyEvent(c.kind, c.before, c.after));
+        }
+
+        // 自己的寫入還在處理中。刪除沒有設 isSubmitting，看它一定會開的載入遮罩
+        function isWritingBookings() {
+            return isSubmitting || document.getElementById('loadingOverlay')?.style.display === 'flex';
+        }
+
+        async function autoRefresh() {
+            if (loadsInFlight > 0 || isWritingBookings()) return; // 跳過這一次，不排隊
+            await withTimeout(BOOKING_REQUEST_TIMEOUT_MS, signal => loadBookings({ background: true, signal }));
+        }
+
+        function scheduleAutoRefresh() {
+            clearTimeout(autoRefreshTimer);
+            autoRefreshTimer = setTimeout(() => {
+                scheduleAutoRefresh(); // 這次跳過的話也要有下一次；有抓的話，抓完會重新計時
+                autoRefresh();
+            }, AUTO_REFRESH_INTERVAL_MS);
+        }
+
+        function startAutoRefresh() {
+            scheduleAutoRefresh();
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden && Date.now() - loadedAsOf >= AUTO_REFRESH_MIN_GAP_MS) autoRefresh();
+            });
+        }
+
+        // 載入預約資料，回傳有沒有成功。跟手上的資料不同的地方，會照即時連線那一套跳桌面通知（第一次載入除外）
+        // background：定時重抓用。不顯示載入中、失敗不跳視窗、沒有異動就不重繪，抓的途中資料變了就整份丟掉
         // quiet：失敗時不跳視窗，交給呼叫端決定怎麼說；signal：可選的 AbortSignal，用來取消等太久的請求
-async function loadBookings({ quiet = false, signal } = {}) {
+async function loadBookings({ background = false, quiet = background, signal } = {}) {
     if (!supabaseClient) {
         if (!quiet) showModal(t('modal.notConnected'), t('error.dbNotConnected'));
         return false;
     }
 
+    loadsInFlight++;
     try {
-        showLoading(true);
+        if (!background) showLoading(true);
         updateStatus('loading', t('status.connecting'));
         
         // 🔧 修正：使用今天所在週作為固定基準點，而不是 currentWeekStart
@@ -5047,25 +5094,46 @@ async function loadBookings({ quiet = false, signal } = {}) {
 
         // 用本地日期格式化（formatDate），不要用 formatDateForDB／toISOString：
         // 後者在 UTC+8 會把本地午夜換算成前一天，邊界月份的月底那天會從查詢範圍消失。
-        let query = supabaseClient
-            .from('bookings')
-            .select('*')
-            .gte('date', formatDate(queryStart))
-            .lte('date', formatDate(queryEnd))
-            .order('date', { ascending: true })
-            .order('start_time', { ascending: true });
-        if (signal) query = query.abortSignal(signal);
-        const { data, error } = await query;
+        const range = { start: formatDate(queryStart), end: formatDate(queryEnd) };
+        let held, askedAt, data;
+        do {
+            held = bookings;
+            askedAt = Date.now();
+            let query = supabaseClient
+                .from('bookings')
+                .select('*')
+                .gte('date', range.start)
+                .lte('date', range.end)
+                .order('date', { ascending: true })
+                .order('start_time', { ascending: true });
+            if (signal) query = query.abortSignal(signal);
+            const response = await query;
+            if (response.error) {
+                throw response.error;
+            }
+            data = response.data;
+            if (background && (bookings !== held || isWritingBookings())) {
+                console.log('抓的途中資料變了，丟掉這次結果');
+                return false;
+            }
+            // 使用者在等的重抓（送出後、換週）不能丟掉：抓的途中資料變了就再抓一次最新的，不然會蓋掉較新的資料
+        } while (bookings !== held);
 
-        if (error) {
-            throw error;
+        // 手上有資料卻收到空清單，當成沒抓到：全部的會議同時被取消幾乎不可能
+        if (data.length === 0 && bookings.length > 0) {
+            console.warn('收到空清單，保留原本的資料');
+            return false;
         }
 
         // 格式化資料
-        bookings = data.map(formatBookingFromDB);
-
-        updateSchedule();
-        if (typeof mycalOnDataChanged === 'function') mycalOnDataChanged(); // 「我的行事曆」若正顯示中，資料重載後跟著重繪
+        const next = data.map(formatBookingFromDB);
+        if (diffBookings(bookings, next).length > 0) {
+            applyBookings(next, loadedRange ? diffBookings(bookings, next, loadedRange, range) : []); // 第一次載入不通知
+        } else if (!background) {
+            applyBookings(bookings, []);
+        }
+        loadedRange = range;
+        loadedAsOf = askedAt; // 通知判斷「是不是自己改的」要看前一份資料的時間，所以套用完才更新
         updateStatus('connected', t('status.connected'));
 
         console.log(`載入 ${bookings.length} 筆預約資料（固定範圍）`);
@@ -5077,7 +5145,9 @@ async function loadBookings({ quiet = false, signal } = {}) {
         if (!quiet) showModal(t('modal.loadFailed'), t('error.loadFail', { err: error.message }));
         return false;
     } finally {
-        showLoading(false);
+        loadsInFlight--;
+        if (!background) showLoading(false);
+        scheduleAutoRefresh();
     }
 }
 
@@ -7299,6 +7369,7 @@ async function checkAndSaveBookings(datesToBook, room, startTime, endTime, title
                 attendees: attendees
             };
 
+            if (typeof mycalMarkLocalEdit === 'function') mycalMarkLocalEdit(mycalNewBookingKey(booking));
             const { record: saved, reason } = await saveBooking(booking);
             if (saved) {
                 successCount++;
@@ -8669,7 +8740,8 @@ function mycalBindNotifyBtn() {
     btn.addEventListener('click', mycalToggleNotify);
 }
 
-// 自己在這台瀏覽器剛做的新增／編輯／刪除，60 秒內不通知自己——Realtime 會把自己的改動也廣播回來
+// 自己在這台瀏覽器剛做的新增／編輯／刪除不通知自己——Realtime 會把自己的改動也廣播回來，整批重抓也會看到。
+// 至少 60 秒；之後還沒有任何一次整批重抓成功的話，下一次重抓才會第一次看到這個改動，要繼續算自己的
 const mycalLocalEdits = new Map();
 const MYCAL_LOCAL_EDIT_TTL_MS = 60000;
 function mycalMarkLocalEdit(id) {
@@ -8680,8 +8752,12 @@ function mycalIsLocalEdit(id) {
     const key = String(id);
     const ts = mycalLocalEdits.get(key);
     if (ts == null) return false;
-    if (Date.now() - ts > MYCAL_LOCAL_EDIT_TTL_MS) { mycalLocalEdits.delete(key); return false; }
+    if (Date.now() - ts > MYCAL_LOCAL_EDIT_TTL_MS && ts < loadedAsOf) { mycalLocalEdits.delete(key); return false; }
     return true;
+}
+// 新增的預約在伺服器回應前不知道 id（逾時的話一直不知道），送出前先用內容標記
+function mycalNewBookingKey(b) {
+    return ['new', b.date, b.room, mycalHHMM(b.startTime), mycalHHMM(b.endTime), b.title, b.organizer].join('|');
 }
 
 // 資料庫的時間是 HH:MM:SS，通知裡只顯示到分
@@ -8763,12 +8839,13 @@ function mycalFireNotification(built, id) {
         n.close();
     };
 }
-// Realtime 新增／更改／刪除共用的守門：權限、開關、是否是自己剛做的動作都在這裡擋，
-// setupRealtimeSubscription() 只管把 before/after 資料整理好，不重複寫這些判斷。
+// 即時連線與整批重抓共用的守門：權限、開關、是否是自己剛做的動作都在這裡擋，
+// 呼叫端（applyBookings()）只管把 before/after 資料整理好，不重複寫這些判斷。
 function mycalNotifyEvent(kind, before, after) {
     if (mycalNotifyState() !== 'on') return;
     const id = (after && after.id != null) ? after.id : (before ? before.id : null);
-    if (mycalIsLocalEdit(id)) return; // 自己剛做的改動，Realtime 回音不通知自己
+    if (mycalIsLocalEdit(id)) return; // 自己剛做的改動，不通知自己
+    if (kind === 'insert' && mycalIsLocalEdit(mycalNewBookingKey(after))) return;
     const built = mycalBuildNotification(kind, before, after, mycalState.me);
     mycalFireNotification(built, id);
 }
@@ -9521,6 +9598,14 @@ function mycalToast(msg) {
     mycalToastTimer = setTimeout(() => { el.hidden = true; }, 2800);
 }
 
+// 時間格每次重繪都是新的元素、會捲回最上面；資料在背景更新時要留在使用者正在看的位置（剛新增、要標黃的那筆除外，照樣捲過去）
+function mycalRenderKeepScroll() {
+    const find = () => document.querySelector('#mycalView .mycal-tg-scroll');
+    const { scrollTop = 0, scrollLeft = 0 } = find() || {};
+    mycalRender();
+    if (find() && !mycalState.highlightId) Object.assign(find(), { scrollTop, scrollLeft });
+}
+
 // ---------- 資料變更後的重繪掛勾：loadBookings() 全量重載與 Realtime 單筆異動都走這裡，不要兩處各寫一套 ----------
 function mycalOnDataChanged() {
     // 提醒要在任何分頁（不限「我的行事曆」是不是目前分頁）都持續檢查，所以放在 active 判斷之前
@@ -9531,7 +9616,7 @@ function mycalOnDataChanged() {
     if (mycalModalStack.includes(document.getElementById('mycalBookingModal'))) {
         mycalRenderRooms(document.getElementById('mycalFRoom').value);
         mycalValidate();
-        mycalRender();
+        mycalRenderKeepScroll();
         return;
     }
     if (mycalDetailOpenId != null) {
@@ -9541,16 +9626,16 @@ function mycalOnDataChanged() {
             // 底下畫面一樣要重繪，不然被刪的方塊還會留在畫面上
             mycalCloseTop(false);
             mycalToast(t('mycal.toast.deletedElsewhere'));
-            mycalRender();
+            mycalRenderKeepScroll();
             return;
         }
         // 那筆還在，但內容可能被 Realtime UPDATE 改過（時段、會議室、與會者等）：
         // 重新整份填回詳情彈窗，四顆操作鈕本來就用 id 查最新的 bookings，只差顯示沒跟上
         mycalRenderDetailContent(b);
-        mycalRender();
+        mycalRenderKeepScroll();
         return;
     }
-    mycalRender();
+    mycalRenderKeepScroll();
 }
 function mycalOnLangChanged() {
     mycalRenderMeChip();

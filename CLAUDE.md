@@ -77,7 +77,8 @@ grant select, insert, update, delete on public.新表名 to service_role;
 ### Realtime（即時同步與桌面通知的前提）
 
 `bookings` 必須在 `supabase_realtime` publication 裡，否則前端訂閱會顯示 joined 卻收不到任何事件：
-週表不會自動更新、「我的行事曆」桌面通知的新增／更改／取消都不會觸發（只有開會前 10 分鐘提醒不受影響）。
+即時連線這條路的週表更新與「我的行事曆」桌面通知都不會觸發。
+2026-12-23 起（MTG-04）前端另外每 60 秒整批重抓、切回分頁也重抓，即時連線不通時，週表與通知仍會在約 1 分鐘內跟上（規則見 `docs/週表更新規則.md`）。
 2026-09-27 前一直沒開，使用者於當天在 SQL Editor 套用：
 
 ```sql
