@@ -5815,7 +5815,7 @@ function setTimeSelectValue(selectId, timeValue) {
                             <td class="room-cell">${escapeHtml(roomDisplay)}</td>
                             <td class="organizer-cell">${renderBookingTags(booking.organizer, 'single')}</td>
                             <td class="attendees-cell">${renderBookingTags(booking.attendees, 'multi')}</td>
-                            <td class="meeting-cell" onclick="showMeetingDetails('${booking.title}', '${booking.organizer}', '${booking.startTime}-${booking.endTime}', '${booking.room}', '${dateStr}', '${booking.attendees || ''}')">
+                            <td class="meeting-cell" onclick="showMeetingDetails('${booking.id}')">
                                 <div class="meeting-title">${escapeHtml(titleDisplay)}</div>
                             </td>
                             <td class="action-cell">
@@ -6049,17 +6049,11 @@ function setTimeSelectValue(selectId, timeValue) {
             if (titleInput) titleInput.focus();
         }
 
-        function showMeetingDetails(title, organizer, time, room, date, attendees = '') {
-            const [rawStartTime = '', rawEndTime = ''] = String(time || '').split('-');
-            const detailMessage = buildBookingDetailMessage({
-                title,
-                date,
-                startTime: rawStartTime,
-                endTime: rawEndTime,
-                room,
-                organizer,
-                attendees
-            });
+        // 只收預約編號：會議名稱這類任何人都能寫的字，拼進 onclick 會變成程式碼
+        function showMeetingDetails(bookingId) {
+            const booking = bookings.find(b => String(b.id) === bookingId);
+            if (!booking) return;
+            const detailMessage = buildBookingDetailMessage(booking);
 
             showModal(t('modal.meetingDetails'), detailMessage, null, { enableActions: true });
         }

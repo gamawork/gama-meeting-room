@@ -191,11 +191,13 @@ UI 參考 [docs/ideas/scale-zoom-views/](docs/ideas/scale-zoom-views/README.md) 
 
 - [x] 1 本機 Postgres（PGlite）能載入正式結構，重疊的第二筆得到 23P01——`tests/sql/bookings.test.mjs`；`npm run test:sql` 48 pass（主對話 2026-12-23 實跑）
 - [x] 2 異動紀錄 6 條規則有 SQL 測試，含「記錄失敗不擋人」——`tests/sql/booking-changes.test.mjs`；拿掉 revoke、拿掉吞錯誤都會變紅
-- [ ] 3 名單範例表全過；網頁角色讀不到信箱、不能寫
-- [ ] 4 搬移前後名單、別名、分組、會議室逐項比對差異 0（BD 組展開順序除外）
+- [x] 3 名單範例表全過；網頁角色讀不到信箱、不能寫——`tests/unit/directory.spec.mjs:38-360`（第 1～11 列）、`tests/sql/member-directory.test.mjs`（第 12、13 列）；審查時 `test:sql` 49/49
+- [x] 4 搬移前後名單、別名、分組、會議室逐項比對差異 0（BD 組展開順序除外）——557 項比對 556 項相同
 - [ ] 5 每日備份與還原演練含新表
-- [ ] 6 審查 1 輪；截圖（選與會者、日檢視、第一次開且名單讀取失敗）
+- [x] 6 審查 1 輪；截圖（選與會者、日檢視、第一次開且名單讀取失敗）——code-reviewer（sonnet），這次改動 H0／M0／L0；另有既有 H 一條已修：週表把會議名稱直接拼進點擊指令，名稱含程式碼時同事打開那一週就會執行、含單引號時點不開詳情。改成只傳預約編號，`tests/unit/html-escape.spec.mjs`（舊版 4 條全紅）。正式站在部署前仍有這個漏洞
 - [ ] 7 正式資料庫建表、換備份程式、部署（SQL 給使用者看過、動手前問）。順序：先換 `~/ops/` 三支腳本並手動跑一次備份與演練（第一次驗到真的 pg_dump）→ `check-tables.sql` → `booking-changes.sql` → `member-directory.sql` 與初始名單 → 再備份演練 → 部署網頁
+- 上線時一起問：雲端備援庫沒有這三張表的話，切回雲端時沒存過名單的瀏覽器不能訂（雲端由使用者執行 SQL，要先確認有沒有建）
+- 未修（不影響功能）：舊代號「小會議室」的中英文名都是 302，日檢視遇到那種舊預約會有兩個叫 302 的欄（一個灰色）
 
 ### W-1223-offsite-backup：備份多存一份到公司電腦（MTG-03，2026-12-23 開；不套等級，judgment R5）
 
