@@ -18,6 +18,9 @@ import { defineConfig, devices } from '@playwright/test';
 // testMatch 收窄成只認 `**/*.spec.mjs`：Playwright 預設 testMatch 還會認 `.test.mjs`／
 // `.spec.js` 等副檔名，跟 global-setup 的掃描範圍對齊，兩邊都認同一組副檔名，才不會有
 // 「Playwright 會跑、但 global-setup 沒掃到」或反過來的落差。
+// GMR_PORT：兩份程式碼（例：worktree）同時跑測試時各給一個 port，否則 reuseExistingServer 會測到另一份
+const PORT = process.env.GMR_PORT || 4321;
+
 export default defineConfig({
   testDir: './tests/unit',
   testMatch: '**/*.spec.mjs',
@@ -28,7 +31,7 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report-unit' }]],
   globalSetup: './tests/unit/support/global-setup.mjs',
   use: {
-    baseURL: 'http://localhost:4321',
+    baseURL: `http://localhost:${PORT}`,
     actionTimeout: 10_000,
     navigationTimeout: 20_000,
     trace: 'retain-on-failure',
@@ -48,8 +51,8 @@ export default defineConfig({
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
   ],
   webServer: {
-    command: 'npm run serve',
-    url: 'http://localhost:4321/index.html',
+    command: `npx http-server -p ${PORT} -c-1 --silent .`,
+    url: `http://localhost:${PORT}/index.html`,
     reuseExistingServer: !process.env.CI,
     timeout: 30_000,
   },
