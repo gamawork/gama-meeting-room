@@ -10,7 +10,7 @@
 
 ## 現況（2026-11-02 實查）
 
-- 與會者選單的名單寫死在 `index.html` 的 `attendeeGroups`／`ATTENDEE_TEAMS`，存的是暱稱（例：`Faust`、`Ryan`、`小威`），以文字存進 `bookings.attendees`；名單外人員可手動輸入。
+- （2026-12-24 起名單改放資料表 `members`，並預留信箱欄 `email_account`，見 `docs/名單與會議室.md`；下面是當時的樣子）與會者選單的名單寫死在 `index.html` 的 `attendeeGroups`／`ATTENDEE_TEAMS`，存的是暱稱（例：`Faust`、`Ryan`、`小威`），以文字存進 `bookings.attendees`；名單外人員可手動輸入。
 - 「加入行事曆」產生的 `.ics` 是 `METHOD:PUBLISH`，只加進自己的行事曆，不寄給任何人。
 - 公司分機表（`\\10.10.2.5\共用區\公告\00.分機表+位置圖\gama 分機表.xlsx`）有「姓名」「Mail」欄，Mail 只存帳號前綴，約 38 人。
 
