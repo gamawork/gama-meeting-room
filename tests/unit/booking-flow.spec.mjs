@@ -937,6 +937,36 @@ test.describe('MTG-13：送出後的結果訊息（範例表見 docs/預約規�
     });
   }
 
+  test('第 41 列：修改一筆時查空檔超過 15 秒沒回應 → 當成連線問題，沒改到、還在編輯；恢復後再按一次就改成', async ({ page, mock }) => {
+    mock.table.rows.push({
+      id: 'mine', created_at: '2026-09-01T00:00:00Z', date: '2026-10-14', room: '302',
+      start_time: '10:00:00', end_time: '11:00:00', title: '原本的會', organizer: 'Ray', attendees: null,
+    });
+    await prepare(page);
+    await shortenRequestTimeout(page);
+    let stuck = true;
+    mock.failReads(kind => stuck && kind === 'check' && { hang: true });
+    await page.locator('.edit-btn[onclick*="mine"]').first().click();
+    await page.waitForFunction(() => isEditMode);
+    await page.fill('#meetingTitle', '改過的會');
+    await page.selectOption('#startTime', '14:00');
+    await page.selectOption('#endTime', '15:00');
+    await page.click('#submitBtn'); // 不 allowUpdates()：這時不該有任何修改請求
+
+    await expect(page.locator('#modalMessage')).toContainText('等了 15 秒沒有回應');
+    await expect(page.locator('#modalMessage')).not.toContainText('Abort');
+    expect(mock.table.rows[0]).toMatchObject({ title: '原本的會', start_time: '10:00:00' });
+    await page.locator('#bookingModal .modal-buttons .btn').click();
+    expect(await page.evaluate(() => isEditMode)).toBe(true);
+    await expect(page.locator('#meetingTitle')).toHaveValue('改過的會');
+
+    stuck = false;
+    mock.allowUpdates();
+    await page.click('#submitBtn');
+    await expect.poll(() => mock.table.rows[0].title).toBe('改過的會');
+    expect(mock.table.rows[0].start_time).toMatch(/^14:00/);
+  });
+
   test('第 24 列：行事曆視窗處理中按返回鍵 → 視窗照關、不補歷史紀錄；處理完用結果視窗說被搶', async ({ page, mock }) => {
     await waitInReload(page, mock);
     const popup = page.locator('#mycalBookingModal');
