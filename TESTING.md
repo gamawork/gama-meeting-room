@@ -192,7 +192,7 @@ npm test          # 同 npm run test:unit
   fixture。
 - 其餘任何 host：`route.abort()` 並記違規、WebSocket 直接關閉。
 - 測試結束時只要有一筆未預期的請求／連線，那個測試就判定失敗（看 `page` fixture 的實作）。
-  PATCH 要測試明確呼叫 `mock.allowUpdates()` 才放行（而且一定要帶 id 篩選）；DELETE 一律視為未預期。
+  PATCH、DELETE 要測試明確呼叫 `mock.allowUpdates()`／`mock.allowDeletes()` 才放行（而且一定要帶 id 篩選）。
 - `tests/unit/support/app.mjs` 的 `gotoApp()` 有一條守門斷言：`supabaseClient` 必須不是
   `null`，SDK 沒真的載入時會在這一步直接爆出來，不會讓後面的斷言在「SDK 沒載入」的狀態下
   空轉變綠。
@@ -211,7 +211,8 @@ npm test          # 同 npm run test:unit
 | 要演什麼 | 怎麼寫 |
 |---|---|
 | 某一筆寫入被擋／伺服器錯誤／斷線／不回應 | `mock.allowInserts(([row]) => ({ conflict: '23P01' }))`、`{ serverError: true }`、`{ offline: true }`、`{ hang: true }`；等 15 秒逾時的測試用 booking-flow.spec.mjs 的 `shortenRequestTimeout()` 縮短，不真的等 |
-| 某一種讀取失敗或一直不回應 | `mock.failReads(kind => kind === 'load' && { offline: true })`；`kind` 有 `check`（送出前查空檔）、`load`（`loadBookings()`）、`other`；不回應用 `{ hang: true }` |
+| 某一種讀取失敗或一直不回應 | `mock.failReads(kind => kind === 'load' && { offline: true })`；`kind` 有 `check`（送出前查空檔）、`load`（`loadBookings()`）、`other`；不回應用 `{ hang: true }`、空清單用 `{ empty: true }` |
+| 請求先扣住、之後才回應（讀取給的是送出當下的資料） | `{ wait: promise }`，讀取、新增、`allowUpdates()`、`allowDeletes()` 都能用 |
 | 第二位同事 | 測試參數多拿一個 `peerPage`，跟 `page` 共用同一份假資料與同一套攔截 |
 | 兩邊都查到空檔才同時送出 | `mock.holdInsertsUntilChecked(2)` |
 | 特定節日 | 在測試裡用 `page.route` 蓋掉該年度的 JSON，例：`mycal-holiday.spec.mjs` |
@@ -259,6 +260,7 @@ Asia/Taipei），變成誤以為防護還在。
   範例表在 `docs/預約規則.md`，編號相同。
 - 假後端自己的撞期判斷：`tests/unit/mock-guard.spec.mjs`。
 - Realtime 背景更新（新增彈窗開著時／詳情彈窗那筆被刪）：`tests/unit/realtime.spec.mjs`。
+- 週表自動更新（每 60 秒重抓、切回分頁重抓、異動通知）：`tests/unit/auto-refresh.spec.mjs`，範例表在 `docs/週表更新規則.md`，編號相同；時間用 `page.clock.runFor()` 推進。
 - `loadBookings()` 查詢日期上下界（時區邊界）：`tests/unit/data-range.spec.mjs`。
 - 月檢視 locked 格子不可點開詳情：`tests/unit/locked-cell.spec.mjs`。
 - 共用送出路徑的第 1 層防撞閘門（`checkAndSaveBookings()` 裡的 `checkRecurringConflicts`

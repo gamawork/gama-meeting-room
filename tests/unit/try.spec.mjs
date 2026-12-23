@@ -1,6 +1,6 @@
 // 手動試玩：`npm run try` 開一個看得到的瀏覽器接假後端，自己點，不會寫到任何真的地方。
 // 關掉瀏覽器視窗就結束，資料不保留。一般跑測試（npm test）時自動跳過。
-// 時鐘固定在 2026-09-27；刪除預約沒有做進假後端，按了會顯示刪除失敗、結束時這條會標成失敗，屬正常。
+// 時鐘固定在 2026-09-27。
 import { test } from './support/mock-supabase.mjs';
 import { gotoApp } from './support/app.mjs';
 
@@ -13,6 +13,7 @@ test('手動試玩（npm run try）', async ({ page, mock }) => {
   ]);
   mock.allowInserts();
   mock.allowUpdates();
+  mock.allowDeletes();
   await gotoApp(page);
   await page.waitForEvent('close', { timeout: 0 });
 });

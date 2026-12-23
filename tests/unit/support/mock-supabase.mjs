@@ -208,6 +208,12 @@ class FakeBookingsTable {
     this.rows = this.rows.map(r => changed.find(c => c.id === r.id) || r);
     return changed;
   }
+
+  /** 刪除 url 篩選到的列；篩選條件的處理跟 query() 同一份。 */
+  remove(url) {
+    const targets = new Set(this.query(url).map(r => r.id));
+    this.rows = this.rows.filter(r => !targets.has(r.id));
+  }
 }
 
 // 真的 Postgres 撞到 bookings_no_overlap 時，PostgREST 回的內容（409）。
@@ -250,6 +256,10 @@ function createRealtimeServer() {
         }));
         readyResolve();
       }
+      // 心跳要回，不然頁面時鐘推進超過 60 秒時，client 會當成斷線、自己把連線關掉（真的伺服器會回）。
+      if (msg.event === 'heartbeat') {
+        wsHandle.send(JSON.stringify({ topic: msg.topic, event: 'phx_reply', payload: { status: 'ok', response: {} }, ref: msg.ref }));
+      }
     });
   }
 
@@ -289,13 +299,19 @@ export function createSupabaseMock(initialRows = []) {
   const requestLog = []; // 依時間順序記錄每次放行的請求，方便斷言先後順序（例如衝突檢查的 GET 要在 POST 之前）
   const realtime = createRealtimeServer();
   let insertHandler = null;
-  let updatesAllowed = false;
+  let updateHandler = null;
+  let deleteHandler = null;
   let readFault = null;
   let checkGate = null; // holdInsertsUntilChecked() 設的閘門：{ remaining, opened, open }
   let latencyMs = 0;
 
   /** 照 verdict 演失敗，回傳 true 表示這個請求已處理完。演出來的失敗是測試要的，不記違規。 */
   async function playFault(route, verdict) {
+    if (verdict?.wait) await verdict.wait; // 先扣住，等測試放行再照常（或照其他欄位）回應
+    if (verdict?.empty) {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+      return true;
+    }
     if (verdict?.offline) { await route.abort('internetdisconnected'); return true; }
     if (verdict?.serverError) {
       await route.fulfill({
@@ -433,12 +449,26 @@ export function createSupabaseMock(initialRows = []) {
         }
         return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(inserted) });
       }
-      if (method === 'PATCH' && updatesAllowed) {
-        // 沒帶 id 篩選的 PATCH 會改到整張表，照樣 fail-closed。
+      const writeHandler = method === 'PATCH' ? updateHandler : method === 'DELETE' ? deleteHandler : null;
+      if (writeHandler) {
+        // 沒帶 id 篩選的 PATCH／DELETE 會動到整張表，照樣 fail-closed。
         if (!url.searchParams.has('id')) {
-          violations.push(`PATCH 沒有 id 篩選：${url.search}`);
+          violations.push(`${method} 沒有 id 篩選：${url.search}`);
           return route.abort();
         }
+        if (await playFault(route, writeHandler())) return;
+      }
+      if (writeHandler && method === 'DELETE') {
+        try {
+          table.remove(url);
+        } catch (e) {
+          violations.push(`DELETE 處理失敗：${e.message}（${url.search}）`);
+          return route.abort();
+        }
+        requestLog.push({ method: 'DELETE', search: url.search });
+        return route.fulfill({ status: 204, body: '' });
+      }
+      if (writeHandler) {
         let updated;
         try {
           updated = table.update(url, JSON.parse(request.postData() || '{}'));
@@ -452,7 +482,7 @@ export function createSupabaseMock(initialRows = []) {
         }
         return route.fulfill({ status: 204, body: '' }); // 前端的 .update() 都沒接 .select()
       }
-      // 沒放行的 PATCH，以及所有 DELETE（目前沒有測試情境需要），一律視為未預期、fail-closed。
+      // 沒放行的 PATCH、DELETE，以及其他方法，一律視為未預期、fail-closed。
       violations.push(`未預期的 ${method}：${url.pathname}${url.search}`);
       return route.abort();
     });
@@ -483,13 +513,17 @@ export function createSupabaseMock(initialRows = []) {
     disallowInserts() {
       insertHandler = null;
     },
-    /** 放行 PATCH（一定要帶 id 篩選），同樣照正式約束判斷重疊。 */
-    allowUpdates() {
-      updatesAllowed = true;
+    /** 放行 PATCH（一定要帶 id 篩選），同樣照正式約束判斷重疊。customizer() 可回 { wait: promise } 扣住或演失敗。 */
+    allowUpdates(customizer) {
+      updateHandler = customizer || (() => undefined);
+    },
+    /** 放行 DELETE（一定要帶 id 篩選）。customizer 同 allowUpdates()。 */
+    allowDeletes(customizer) {
+      deleteHandler = customizer || (() => undefined);
     },
     /**
      * 讓讀取失敗。fn(kind) 回 { offline: true }／{ serverError: true }／{ hang: true }（不回應）就失敗，
-     * 回 falsy 照常。kind：'check'＝送出前查空檔、'load'＝loadBookings()、'other'＝其餘。傳 null 取消。
+     * { empty: true } 回空清單，{ wait: promise } 先扣住、放行後給「送出請求當下」的資料，回 falsy 照常。kind：'check'＝送出前查空檔、'load'＝loadBookings()、'other'＝其餘。傳 null 取消。
      */
     failReads(fn) {
       readFault = fn;
