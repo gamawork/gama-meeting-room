@@ -175,13 +175,13 @@ UI 參考 [docs/ideas/scale-zoom-views/](docs/ideas/scale-zoom-views/README.md) 
 
 **目標**：同事說「我的會議不見了」查得到；人員進出時改一筆資料就好，不用改程式重新部署。
 
-- [ ] 1 本機 Postgres（PGlite）能載入正式結構，重疊的第二筆得到 23P01
-- [ ] 2 異動紀錄 6 條規則有 SQL 測試，含「記錄失敗不擋人」
+- [x] 1 本機 Postgres（PGlite）能載入正式結構，重疊的第二筆得到 23P01——`tests/sql/bookings.test.mjs`；`npm run test:sql` 48 pass（主對話 2026-12-23 實跑）
+- [x] 2 異動紀錄 6 條規則有 SQL 測試，含「記錄失敗不擋人」——`tests/sql/booking-changes.test.mjs`；拿掉 revoke、拿掉吞錯誤都會變紅
 - [ ] 3 名單範例表全過；網頁角色讀不到信箱、不能寫
 - [ ] 4 搬移前後名單、別名、分組、會議室逐項比對差異 0（BD 組展開順序除外）
 - [ ] 5 每日備份與還原演練含新表
 - [ ] 6 審查 1 輪；截圖（選與會者、日檢視、第一次開且名單讀取失敗）
-- [ ] 7 正式資料庫建表、換備份程式、部署（SQL 給使用者看過、動手前問）
+- [ ] 7 正式資料庫建表、換備份程式、部署（SQL 給使用者看過、動手前問）。順序：先換 `~/ops/` 三支腳本並手動跑一次備份與演練（第一次驗到真的 pg_dump）→ `check-tables.sql` → `booking-changes.sql` → `member-directory.sql` 與初始名單 → 再備份演練 → 部署網頁
 
 ### W-1223-offsite-backup：備份多存一份到公司電腦（MTG-03，2026-12-23 開；不套等級，judgment R5）
 

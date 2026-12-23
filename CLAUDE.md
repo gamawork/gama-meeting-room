@@ -65,7 +65,8 @@ Supabase 通知（使用者 2026-10-27 轉貼）：2026-10-30 起，既有專案
 要明確 `GRANT`，否則 supabase-js 會回 `permission denied`。既有的表保留原權限、不受影響。
 
 - 2026-10-27 實查：前端只用 `bookings` 一張表（`index.html` 的 `.from('bookings')`），repo 內沒有建表 SQL 或 migration，目前不受影響。
-- 之後要新增表時，建表與 GRANT 寫在同一段 SQL，由使用者在 SQL Editor 執行。
+- 之後要新增表時，建表與 GRANT 寫在同一段 SQL；地端由 Claude 執行（D-6，見下方），雲端由使用者執行。
+- **地端相反**：預設會把新表全開給網頁金鑰，所以要先 `revoke all ... from public, anon, authenticated, service_role`（流水號、函式也要），再給需要的權限。範例：`docs/ideas/vm-migration/scripts/member-directory.sql`、`booking-changes.sql`。
   前端用的是公開金鑰（`anon` 角色）直接讀寫，所以前端要寫入的表，`anon` 也要給寫入權限，不能只照信裡範例給 `select`：
 
 ```sql
@@ -96,9 +97,23 @@ alter publication supabase_realtime add table public.bookings;
 - 資料庫沒有對外 port，只能在 VM 內 `docker exec supabase-db psql -U postgres` 連。
 - **每日備份**：`gama` 的 crontab 每天 02:30 跑 `~/ops/backup-db.sh`，備份到 VM `~/backups/YYYYMMDD-HHMMSS/`（`bookings.dump`，pg_dump 自訂格式，含結構、權限、RLS 與資料）；紀錄寫 `~/backups/backup.log`。
   只留最新 7 份（使用者 2026-11-09），新備份成功並核對過才刪最舊的，備份失敗時舊的一份都不刪。
-- **還原演練**：`bash ~/ops/restore-drill.sh [備份資料夾]`（不給就用最新一份），只還原到暫存資料庫 `restore_drill` 比對核對值、防撞約束與 RLS，做完刪掉暫存庫，不碰正式資料。
-- **真的要還原正式資料**：用同一份 `bookings.dump` 先清空 `bookings` 再 `pg_restore --data-only`——會覆蓋現有預約，動手前先問使用者。
-- VM `~/ops/` 放的是 repo `docs/ideas/vm-migration/scripts/` 的複本（`backup-db.sh`、`restore-drill.sh` 與它們讀的 `verify-data.sql`）；改了 repo 版要另外複製到 VM，排程才會用到新版。
+  異動紀錄 `booking_changes` 與名單 `members`、`member_teams`、`rooms` 也在同一個 `bookings.dump` 裡（檔名沿用），還沒建的表自動略過；trigger 的函式另存 `functions.sql`（W-1223-db-tables）。
+- **還原演練**：`bash ~/ops/restore-drill.sh [備份資料夾]`（不給就用最新一份），只還原到暫存資料庫 `restore_drill` 比對核對值、防撞約束與 RLS，做完刪掉暫存庫，不碰正式資料。只有 `bookings` 的舊備份照樣能演練。
+- **真的要還原正式資料**：會覆蓋現有預約，動手前先問使用者。只救一兩筆不用整份還原，用 `booking_changes` 救（寫法在 `booking-changes.sql` 檔頭）。
+  - 預約整批壞掉（VM 上執行；清空與倒回在同一個交易，失敗就維持原狀）：
+
+    ```bash
+    B=~/restore-src; cp -r ~/backups/YYYYMMDD-HHMMSS $B   # 先複製出來，免得下一行的新備份把它擠掉
+    bash ~/ops/backup-db.sh                               # 現況也備一份
+    docker exec -i supabase-db pg_restore --data-only -n public -t bookings -f - < $B/bookings.dump > $B/restore.sql \
+      && grep -q '^COPY public.bookings ' $B/restore.sql \
+      && docker exec -i supabase-db psql -U postgres -X -1 -v ON_ERROR_STOP=1 -c 'truncate public.bookings' -f - < $B/restore.sql
+    ```
+
+  - 清空一定用 `truncate`、不用 `delete`：`delete` 會被 trigger 當成同事刪掉全部預約，每筆記一列。
+  - 一定要寫 `-t bookings`：不寫就會連名單與異動紀錄一起倒，跟現有的重複而失敗。名單壞掉時同樣做法，三處 `bookings` 換成名單的表（三張都要列）。單獨還原 `booking_changes` 要連 `-t booking_changes_id_seq` 一起，否則流水號會撞，之後的異動記不進去也不會報錯。
+  - 整台重來（新的地端庫）：依序跑 `rebuild-schema.sql`、`booking-changes.sql`、`member-directory.sql` 建結構，再 `pg_restore -U postgres -d postgres --data-only --single-transaction --exit-on-error` 倒整份資料（不要再跑初始名單），最後用 `check-tables.sql` 確認「判定」全部 OK。結構不要從 dump 還原：地端會把新建的表全開給網頁金鑰，dump 不會收回，信箱帳號會外洩。
+- VM `~/ops/` 放的是 repo `docs/ideas/vm-migration/scripts/` 的複本（`backup-db.sh`、`restore-drill.sh` 與它們讀的 `verify-data.sql`，三個檔要一起換）；改了 repo 版要另外複製到 VM，排程才會用到新版。
 - 已知缺口：備份只在 VM 本機，VM 整台壞掉會一起沒有；IT 給公司內存放位置後再加一份複製（見 `TODO.md`「待決」）。
 
 ### 時段防撞（三層，缺一層就會再出現重複預約）

@@ -16,6 +16,8 @@
 # - supabase-js 部署時從 unpkg 下載（核對 sha256）放 VM 的 vendor/，頁面改從 VM 載入，不再依賴 unpkg。
 # - 測試站模式（--test）：分頁標題與頁首前加「【VM 測試站】」（<title> 與 i18n 的 app.title），避免同事以為是正式站；預設（正式）不加。
 # - version.txt 兩行：第一行 commit 短 hash，第二行模式（test／prod）。
+# - 名單與會議室改放資料庫後（W-1223-db-tables），換上新版前先用網頁金鑰讀一次三張名單表：讀不到或是空的就停，舊站照跑。
+#   新版 index.html 裡還有寫死的名單時不檢查（那一版不讀這些表）。
 # - 網站由 VM 上的 nginx 容器（gama-site，port 8080）提供，重開機自動起來。
 #   80／443 讓給 IT 在同一台 VM 裝的 nginx（負責網域與 HTTPS，整站轉給 8080；使用者 2026-11-18）。
 # 整個部署只開一條 ssh（之前短時間連太多條被擋過，見 README「VM 現況」）。
@@ -103,6 +105,27 @@ fi
 ! grep -q 'unpkg\.com' "$F" || { echo "停止：替換後仍有 unpkg.com"; exit 1; }
 printf '%s\n%s\n' "$REV" "$MODE" > "$NEW/version.txt"
 chmod -R a+rX "$NEW"
+
+# 名單與會議室：新版網頁要靠它們才選得到人和會議室，所以換版前先確認讀得到、不是空的
+# 欄位逐一寫出，跟網頁一樣；members 用 select=* 會被拒（信箱帳號不開放）
+# 只有兩份寫死的名單都還在才略過；認不出來就照查，寧可多停一次
+OLD_MEMBERS=$(grep -E -A1 'const attendeeGroups = \[[[:space:]]*$' "$F" | grep -cE "^[[:space:]]*\['" || true)
+OLD_ROOMS=$(grep -E -A1 'const MYCAL_ROOMS = \[[[:space:]]*$' "$F" | grep -cE "^[[:space:]]*\{ id: '" || true)
+if [ "$OLD_MEMBERS" = 1 ] && [ "$OLD_ROOMS" = 1 ]; then
+  echo "名單檢查：這一版的名單還寫在網頁裡，略過"
+else
+  for q in \
+    "members?select=id,name,aliases,teams,color_group,sort_order,active&active=is.true" \
+    "member_teams?select=name,aliases,sort_order" \
+    "rooms?select=id,name_zh,name_en,color_bar,color_soft,color_text,sort_order,active&active=is.true"; do
+    ROWS=$(curl -sS -m 10 -w '\n%{http_code}' -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ANON_KEY" "$LOCAL_SUPABASE_URL/rest/v1/$q") \
+      || { echo "停止：名單檢查連不到 API（${q%%\?*}），沒有換版"; exit 1; }
+    CODE=${ROWS##*$'\n'}; ROWS=${ROWS%$'\n'*}
+    [ "$CODE" = 200 ] || { echo "停止：讀不到 ${q%%\?*}（HTTP $CODE：${ROWS:0:200}），沒有換版"; exit 1; }
+    [[ "$ROWS" == '[{'* ]] || { echo "停止：${q%%\?*} 是空的，沒有換版"; exit 1; }
+  done
+  echo "名單檢查：同事、分組、會議室都讀得到、不是空的"
+fi
 
 # nginx 設定：先用暫存容器檢查語法，通過才換上（設定錯就停，舊站照跑）
 CONF_DIR="$HOME/site-conf"; mkdir -p "$CONF_DIR"

@@ -11,3 +11,5 @@ playwright-report-unit/
 SSH.ENV.txt
 *.ENV
 *.ENV.txt
+# 會議室初始名單（含真人姓名），由 make-directory-data.mjs 產生
+docs/ideas/vm-migration/private/

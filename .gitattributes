@@ -1,2 +1,4 @@
 # shell 腳本會送到 VM（Linux）執行，Windows 換行會壞掉
 *.sh text eol=lf
+# SQL 同上：會送進 VM 的 psql
+*.sql text eol=lf

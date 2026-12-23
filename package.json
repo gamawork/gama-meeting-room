@@ -7,11 +7,13 @@
     "serve": "http-server -p 4321 -c-1 --silent .",
     "test": "playwright test --config=playwright.unit.config.js",
     "test:unit": "playwright test --config=playwright.unit.config.js",
+    "test:sql": "node --test \"tests/sql/*.test.mjs\"",
     "test:headed": "playwright test --config=playwright.unit.config.js --headed",
     "test:ui": "playwright test --config=playwright.unit.config.js --ui",
     "try": "playwright test --config=playwright.unit.config.js --headed try.spec.mjs"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.4.6",
     "@playwright/test": "^1.49.0",
     "@supabase/supabase-js": "2.39.0",
     "http-server": "^14.1.1"

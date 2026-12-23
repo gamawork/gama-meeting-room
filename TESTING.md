@@ -1,6 +1,7 @@
 # 測試指南 — Playwright（假 Supabase）
 
-> 整個專案的測試都在 `tests/unit/`，全部走假 Supabase（`tests/unit/support/mock-supabase.mjs`），
+> 網頁的測試都在 `tests/unit/`，全部走假 Supabase（`tests/unit/support/mock-supabase.mjs`），
+> 資料庫的 SQL 與備份腳本在 `tests/sql/`（`npm run test:sql`，見下方「SQL 測試」），
 > 沒有任何測試會連正式 Supabase，隨時可以安全地跑。2026-10-17 起，原本會寫入正式資料庫的
 > `tests/i18n.spec.mjs`（12 條中英文切換測試）已搬進 `tests/unit/i18n.spec.mjs`，舊的正式站測試工具
 > （`tests/helpers/`、`tests/scripts/cleanup-orphans.mjs`、`npm run test:cleanup`、`playwright.config.js`）
@@ -18,6 +19,9 @@ npx playwright install chromium
 ```bash
 # headless（預設）。npm test 與 npm run test:unit 完全同義，都走 playwright.unit.config.js
 npm test
+
+# 資料庫的 SQL、權限、備份還原腳本（本機的真 Postgres，不開瀏覽器，約半分鐘）
+npm run test:sql
 
 # 看畫面
 npm run test:headed
@@ -50,6 +54,39 @@ Playwright 會自動：
    - 頁面打了假 Supabase 沒處理的路徑／方法（例如沒呼叫 `mock.allowInserts()` 就 POST），照訊息補 mock 或測試，不要放寬 fail-closed
 3. **Loading overlay 永遠卡住**
    - 先確認 `index.html` 抽出的 `SUPABASE_URL`、supabase-js 版本跟 `package.json` 釘住的版本一致（不一致 mock 會 abort 並記違規）
+
+## SQL 測試（`tests/sql/`）
+
+```bash
+npm run test:sql                                      # 全部
+node --test tests/sql/booking-changes.test.mjs        # 只跑一個檔
+```
+
+用 PGlite（跑在 Node 裡的真 Postgres）載入 `docs/ideas/vm-migration/scripts/` 的正式 SQL 檔，每個測試一份獨立的
+記憶體資料庫，不連 VM、不連任何真的資料庫。改這個資料夾的 SQL、`backup-db.sh`、`restore-drill.sh`，或 `CLAUDE.md`
+的還原步驟時要跑；`npm test` 不包含這套。
+
+| 檔 | 驗什麼 |
+|---|---|
+| `bookings.test.mjs` | 防撞約束（23P01、頭尾相接可以）；建新表前後，網頁角色都能新增、修改、刪除預約 |
+| `booking-changes.test.mjs` | `docs/預約異動紀錄.md` 6 條規則、檔頭的查詢與救回範例、重複執行與中途失敗都不留半套 |
+| `member-directory.test.mjs` | 名單三張表的權限與格式、檔頭的加人／停用／換組範例、初始名單還原後跟 `index.html` 逐項相同 |
+| `check-tables.test.mjs` | 建表前後的核對查詢；故意弄壞權限時真的會說「不對」 |
+| `backup-scripts.test.mjs` | 備份、還原演練、`CLAUDE.md` 的正式還原步驟，含「還沒建新表」與舊格式備份 |
+
+- PGlite 釘在 `0.4.6`：它是 Postgres 17，跟 VM 同一個主版本；新版 PGlite 已是 18、19，升上去可能放過 VM 不支援的語法。
+- PGlite 沒有的 Supabase 角色、publication、「新表預設全開給網頁金鑰」，由 `support/db.mjs` 先建替身。
+- `support/psql-lite.mjs` 照 psql 的方式一句一句送。不要改成整份一次送：那樣資料庫會自動當成一個交易，SQL 檔少了 `begin` 也測不出來。
+- 備份腳本用假的 `docker` 指令實跑（`support/fake-docker.mjs`）。SQL 是真的在跑，`pg_dump`／`pg_restore` 是仿的，
+  所以換腳本後要在 VM 上手動跑一次 `backup-db.sh` 與 `restore-drill.sh` 才算驗過。
+- 需要 Git Bash；裝在別的位置用環境變數 `GIT_BASH` 指定，找不到就跳過備份腳本那幾條。電腦連不到公司網域時，
+  Git Bash 偶爾有一次啟動會卡 20 幾秒，整套會從約 25 秒變成約 45 秒，不是測試壞掉。
+- 這裡測不到：兩條連線同時寫入（PGlite 只有一條連線）、API（PostgREST）與 nginx。
+- `index.html` 的名單移進資料表之後，「逐項相同」那條會自動跳過。
+
+已驗證的變異（2026-12-23，在暫存複本上改壞，各至少一條變紅）：拿掉異動紀錄表／流水號／函式／名單的 `revoke`、拿掉吞錯誤、
+拿掉「內容沒變不記」、拿掉 `security definer`、trigger 不管刪除、關掉 RLS、`members` 整張開放讀、姓名不擋頓號、顏色不檢查結尾、
+拿掉 `begin`、拿掉防撞約束、備份不存 `functions.sql`、備份漏一張表、演練不先建函式、還原步驟把 `truncate` 換成 `delete`。
 
 ## 單元測試（`tests/unit/`）
 
