@@ -4995,24 +4995,25 @@ function cancelEdit() {
         let loadedRange = null; // 手上的資料是哪段日期抓來的 { start, end }；null 表示還沒成功載入過
         let loadedAsOf = 0;     // 手上的資料是什麼時候送出查詢的
 
+        const isInRange = (b, range) => !range || (b.date >= range.start && b.date <= range.end);
+
         // 比對兩份預約資料，回傳異動清單 [{ kind: 'insert'|'update'|'delete', before, after }]。純函式。
         // 兩份資料的查詢範圍（{ start, end }，含頭尾）不同時要一起給：只在其中一份範圍裡的日期，另一份本來就不會有，
         // 不能當成新增或取消。不給範圍就全部都比。
         function diffBookings(oldList, newList, oldRange = null, newRange = null) {
-            const inRange = (b, range) => !range || (b.date >= range.start && b.date <= range.end);
             const oldById = new Map(oldList.map(b => [b.id, b]));
             const newIds = new Set(newList.map(b => b.id));
             const changes = [];
             newList.forEach(after => {
                 const before = oldById.get(after.id);
                 if (!before) {
-                    if (inRange(after, oldRange)) changes.push({ kind: 'insert', before: null, after });
+                    if (isInRange(after, oldRange)) changes.push({ kind: 'insert', before: null, after });
                 } else if (Object.keys(after).some(key => after[key] !== before[key])) {
                     changes.push({ kind: 'update', before, after });
                 }
             });
             oldList.forEach(before => {
-                if (!newIds.has(before.id) && inRange(before, newRange)) changes.push({ kind: 'delete', before, after: null });
+                if (!newIds.has(before.id) && isInRange(before, newRange)) changes.push({ kind: 'delete', before, after: null });
             });
             return changes;
         }
@@ -5021,9 +5022,86 @@ function cancelEdit() {
         // next 要是新的陣列，不要在 bookings 上直接改：loadBookings() 靠「還是不是同一個陣列」判斷抓的途中資料有沒有變
         function applyBookings(next, changes) {
             bookings = next;
+            if (pointerHeld) redrawOnRelease = true;
+            else redrawBookings();
+            if (typeof mycalNotifyEvent === 'function') changes.forEach(c => mycalNotifyEvent(c.kind, c.before, c.after));
+        }
+
+        // 滑鼠或手指按著時先不重繪：按鈕在按下與放開之間被換掉，瀏覽器就不會送出 click，那一下等於沒按
+        let pointerHeld = false;
+        let redrawOnRelease = false;
+        let pointerReleaseTimer = null;
+        const POINTER_HELD_MAX_MS = 120000; // 放開的事件沒送到時的保險，不要讓畫面一直停在舊的
+        const TAP_CLICK_WAIT_MS = 400;      // 手指放開後，click 要等瀏覽器確定不是連點兩下才會來
+
+        function releasePointerAfter(ms) {
+            clearTimeout(pointerReleaseTimer);
+            pointerReleaseTimer = setTimeout(() => {
+                pointerHeld = false;
+                if (redrawOnRelease) redrawBookings();
+            }, ms);
+        }
+
+        // 都用 capture：有些按鈕會 stopPropagation()
+        function trackPointerHeld() {
+            const on = (type, handler) => document.addEventListener(type, handler, { capture: true, passive: true });
+            on('pointerdown', e => {
+                if (e.button !== 0) return;
+                pointerHeld = true;
+                releasePointerAfter(POINTER_HELD_MAX_MS);
+            });
+            on('pointerup', e => { if (pointerHeld) releasePointerAfter(e.pointerType === 'mouse' ? 0 : TAP_CLICK_WAIT_MS); });
+            on('click', () => { if (pointerHeld) releasePointerAfter(0); });
+            on('pointercancel', () => { if (pointerHeld) releasePointerAfter(0); }); // 變成捲動，不會有 click 了
+            // 開原生下拉選單、在視窗外放開時收不到 pointerup，滑鼠再動就看得出已經放開
+            on('pointermove', e => { if (pointerHeld && e.pointerType === 'mouse' && e.buttons === 0) releasePointerAfter(0); });
+        }
+
+        // 照最新的 bookings 重繪週表與「我的行事曆」，使用者手上的狀態（開著的選單、鍵盤焦點、側欄表單在畫面上的位置）都留著
+        function redrawBookings() {
+            redrawOnRelease = false;
+            const openMenuIds = [...document.querySelectorAll('#scheduleBody .calendar-menu')].filter(m => m.style.display === 'block').map(m => m.id);
+            const restoreFocus = rememberFocus();
+            const restoreFormPosition = rememberFormPosition();
             updateSchedule();
             if (typeof mycalOnDataChanged === 'function') mycalOnDataChanged();
-            if (typeof mycalNotifyEvent === 'function') changes.forEach(c => mycalNotifyEvent(c.kind, c.before, c.after));
+            openMenuIds.forEach(id => {
+                const menu = document.getElementById(id);
+                if (menu) menu.style.display = 'block';
+            });
+            restoreFocus();
+            restoreFormPosition();
+        }
+
+        // 重繪後的按鈕是新的元素，靠 onclick 與 data-* 裡的預約編號、日期認出同一顆；那筆會議不在了就不管
+        function rememberFocus() {
+            const focused = document.activeElement;
+            if (!focused?.closest('#scheduleBody, #mycalView')) return () => {};
+            const identity = el => [el.tagName, el.classList[0], el.getAttribute('onclick'), JSON.stringify(el.dataset)].join('|');
+            const wanted = identity(focused);
+            return () => {
+                if (focused.isConnected) return;
+                const same = [...document.querySelectorAll('#scheduleBody button, #mycalView button, #mycalView [tabindex]')].find(el => identity(el) === wanted);
+                if (same) same.focus({ preventScroll: true });
+            };
+        }
+
+        // 手機寬度的側欄表單在週表下面，週表變長變短會把它推走。正在填的欄位（焦點不在表單裡時，看畫面上是不是只有表單、沒有週表）補捲動回原位。
+        // 重繪期間關掉瀏覽器自己的捲動錨定：Chrome 會補一部分、Safari 不會，兩邊都只留這裡補的一次
+        function rememberFormPosition() {
+            const sidebar = document.querySelector('.sidebar');
+            const isOnScreen = el => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight; };
+            const field = document.activeElement;
+            const anchor = sidebar.contains(field) && isOnScreen(field) ? field
+                : isOnScreen(sidebar) && !isOnScreen(document.querySelector('.schedule-area')) ? sidebar : null;
+            if (!anchor) return () => {};
+            const top = anchor.getBoundingClientRect().top;
+            const root = document.documentElement;
+            root.style.overflowAnchor = 'none';
+            return () => {
+                window.scrollBy(0, anchor.getBoundingClientRect().top - top);
+                requestAnimationFrame(() => { root.style.overflowAnchor = ''; });
+            };
         }
 
         // 自己的寫入還在處理中。刪除沒有設 isSubmitting，看它一定會開的載入遮罩
@@ -5045,10 +5123,59 @@ function cancelEdit() {
         }
 
         function startAutoRefresh() {
+            trackPointerHeld();
             scheduleAutoRefresh();
             document.addEventListener('visibilitychange', () => {
                 if (!document.hidden && Date.now() - loadedAsOf >= AUTO_REFRESH_MIN_GAP_MS) autoRefresh();
             });
+        }
+
+        // 抓查詢範圍內的全部預約。伺服器一次給的筆數有上限（PostgREST 的 max-rows），沒拿齊就照總筆數接著拿。
+        // 拿的途中有人新增或取消，後面幾頁的位置會錯開而重複或漏掉，總筆數或編號數對不上就整份重拿
+        async function fetchBookingRows(range, signal) {
+            for (let attempt = 0; attempt < 3; attempt++) {
+                const rows = new Map();
+                let received = 0;
+                let total = null;
+                while (total === null || received < total) {
+                    let query = supabaseClient
+                        .from('bookings')
+                        .select('*', { count: 'exact' })
+                        .gte('date', range.start)
+                        .lte('date', range.end)
+                        .order('date', { ascending: true })
+                        .order('start_time', { ascending: true })
+                        .order('id', { ascending: true }); // 前兩項都相同時順序也要固定，換頁才不會重複或漏掉
+                    if (received > 0) query = query.range(received, total - 1);
+                    if (signal) query = query.abortSignal(signal);
+                    const { data, count, error } = await query;
+                    if (error) throw error;
+                    if (total === null && count == null) return data; // 沒給總筆數就無從得知有沒有拿齊，照收
+                    if (data.length === 0 || (total !== null && count !== total)) break;
+                    data.forEach(row => rows.set(row.id, row));
+                    received += data.length;
+                    total = count;
+                }
+                if (total === null) return []; // 第一頁就是空的
+                if (received >= total && rows.size === total) return [...rows.values()];
+            }
+            throw new Error('預約資料一直在變動，沒有拿齊');
+        }
+
+        // 手上有、新清單裡沒有的預約，用編號再查一次，回傳還在的那些。還在的（例：改期到查詢範圍外）是修改，查不到的才是取消
+        async function fetchMissingRows(held, rows, range, signal) {
+            const ids = new Set(rows.map(row => row.id));
+            const missing = held.filter(b => !ids.has(b.id) && isInRange(b, range)).map(b => b.id);
+            const found = [];
+            const BATCH = 100; // 編號放在網址裡，太長會被伺服器拒絕
+            for (let i = 0; i < missing.length; i += BATCH) {
+                let query = supabaseClient.from('bookings').select('*').in('id', missing.slice(i, i + BATCH));
+                if (signal) query = query.abortSignal(signal);
+                const { data, error } = await query;
+                if (error) throw error;
+                found.push(...data);
+            }
+            return found;
         }
 
         // 載入預約資料，回傳有沒有成功。跟手上的資料不同的地方，會照即時連線那一套跳桌面通知（第一次載入除外）
@@ -5099,19 +5226,8 @@ async function loadBookings({ background = false, quiet = background, signal } =
         do {
             held = bookings;
             askedAt = Date.now();
-            let query = supabaseClient
-                .from('bookings')
-                .select('*')
-                .gte('date', range.start)
-                .lte('date', range.end)
-                .order('date', { ascending: true })
-                .order('start_time', { ascending: true });
-            if (signal) query = query.abortSignal(signal);
-            const response = await query;
-            if (response.error) {
-                throw response.error;
-            }
-            data = response.data;
+            data = await fetchBookingRows(range, signal);
+            if (data.length > 0) data = data.concat(await fetchMissingRows(held, data, range, signal));
             if (background && (bookings !== held || isWritingBookings())) {
                 console.log('抓的途中資料變了，丟掉這次結果');
                 return false;
@@ -5126,14 +5242,18 @@ async function loadBookings({ background = false, quiet = background, signal } =
         }
 
         // 格式化資料
-        const next = data.map(formatBookingFromDB);
+        const latest = data.map(formatBookingFromDB);
+        // 詳情正開著的那筆離開查詢範圍時先留著：從資料裡拿掉的話，詳情會當成被刪除而關掉
+        const inDetail = b => mycalDetailOpenId != null && String(b.id) === String(mycalDetailOpenId);
+        const kept = bookings.filter(b => inDetail(b) && !isInRange(b, range) && !latest.some(x => x.id === b.id));
+        const next = latest.filter(b => isInRange(b, range) || inDetail(b)).concat(kept);
         if (diffBookings(bookings, next).length > 0) {
-            applyBookings(next, loadedRange ? diffBookings(bookings, next, loadedRange, range) : []); // 第一次載入不通知
+            applyBookings(next, loadedRange ? diffBookings(bookings, latest, loadedRange, range) : []); // 第一次載入不通知
         } else if (!background) {
             applyBookings(bookings, []);
         }
         loadedRange = range;
-        loadedAsOf = askedAt; // 通知判斷「是不是自己改的」要看前一份資料的時間，所以套用完才更新
+        loadedAsOf = askedAt;
         updateStatus('connected', t('status.connected'));
 
         console.log(`載入 ${bookings.length} 筆預約資料（固定範圍）`);
@@ -6247,13 +6367,14 @@ function showRecurringDeleteModal(targetBooking, recurringInfo) {
             try {
                 showLoading(true);
                 // 自己剛刪除的這幾筆，Realtime 回音回來時不通知自己（README 第 17 條）
-                if (typeof mycalMarkLocalEdit === 'function') bookingIds.forEach(mycalMarkLocalEdit);
+                const localEdits = bookingIds.map(id => mycalMarkLocalEdit(id, { kind: 'delete' }));
 
                 // 批量刪除
                 const { error } = await supabaseClient
                     .from('bookings')
                     .delete()
                     .in('id', bookingIds);
+                localEdits.forEach(edit => mycalSettleLocalEdit(edit, error));
                 
                 if (error) {
                     throw error;
@@ -7369,13 +7490,13 @@ async function checkAndSaveBookings(datesToBook, room, startTime, endTime, title
                 attendees: attendees
             };
 
-            if (typeof mycalMarkLocalEdit === 'function') mycalMarkLocalEdit(mycalNewBookingKey(booking));
+            const localEdit = mycalMarkLocalEdit(null, { kind: 'insert', result: booking });
             const { record: saved, reason } = await saveBooking(booking);
             if (saved) {
                 successCount++;
                 savedRecords.push(saved);
-                // 自己剛新增的這筆，Realtime 回音回來時不通知自己（README 第 17 條）
-                if (typeof mycalMarkLocalEdit === 'function') mycalMarkLocalEdit(saved.id);
+                localEdit.id = saved.id;
+                mycalSettleLocalEdit(localEdit, null);
                 console.log(`預約成功: ${bookingDate}`);
             } else if (reason === 'unknown') {
                 // 連線已經卡住，再送下去每一筆都可能再等一次逾時，而且會多出更多不確定的日期
@@ -7384,6 +7505,7 @@ async function checkAndSaveBookings(datesToBook, room, startTime, endTime, title
                 console.log(`預約逾時，停止送出後面 ${unsentDates.length} 筆: ${bookingDate}`);
                 break;
             } else {
+                if (reason === 'taken') mycalLocalEdits.delete(localEdit); // 確定沒寫進去；其他原因可能是斷線，不確定
                 (reason === 'taken' ? takenDates : otherDates).push(bookingDate);
                 console.log(`預約失敗: ${bookingDate}（${reason}）`);
             }
@@ -7763,7 +7885,7 @@ async function updateBooking() {
         // 單次更新
         async function updateSingleBooking(title, room, date, startTime, endTime, organizer, attendees = '') {
             // 自己剛編輯的這筆，Realtime 回音回來時不通知自己（README 第 17 條）
-            if (typeof mycalMarkLocalEdit === 'function') mycalMarkLocalEdit(currentEditingBooking.id);
+            const localEdit = mycalMarkLocalEdit(currentEditingBooking.id, { result: { date, room, startTime, endTime, title, organizer, attendees } });
             const { error } = await supabaseClient
                 .from('bookings')
                 .update({
@@ -7776,6 +7898,7 @@ async function updateBooking() {
                     attendees: attendees || null
                 })
                 .eq('id', currentEditingBooking.id);
+            mycalSettleLocalEdit(localEdit, error);
             
             if (error) throw error;
             
@@ -7826,7 +7949,7 @@ async function updateBooking() {
             for (const booking of futureBookingsToEdit) {
                 try {
                     // 自己剛編輯的這幾筆，Realtime 回音回來時不通知自己（README 第 17 條）
-                    if (typeof mycalMarkLocalEdit === 'function') mycalMarkLocalEdit(booking.id);
+                    const localEdit = mycalMarkLocalEdit(booking.id, { result: { date: booking.date, room, startTime, endTime, title, organizer, attendees } });
                     const { error } = await supabaseClient
                         .from('bookings')
                         .update({
@@ -7839,6 +7962,7 @@ async function updateBooking() {
                             // 保持原有日期不變
                         })
                         .eq('id', booking.id);
+                    mycalSettleLocalEdit(localEdit, error);
                     
                     if (error) {
                         console.error(`更新預約 ${booking.id} 失敗:`, error);
@@ -8740,24 +8864,37 @@ function mycalBindNotifyBtn() {
     btn.addEventListener('click', mycalToggleNotify);
 }
 
-// 自己在這台瀏覽器剛做的新增／編輯／刪除不通知自己——Realtime 會把自己的改動也廣播回來，整批重抓也會看到。
-// 至少 60 秒；之後還沒有任何一次整批重抓成功的話，下一次重抓才會第一次看到這個改動，要繼續算自己的
-const mycalLocalEdits = new Map();
-const MYCAL_LOCAL_EDIT_TTL_MS = 60000;
-function mycalMarkLocalEdit(id) {
-    if (id != null) mycalLocalEdits.set(String(id), Date.now());
+// 自己在這台瀏覽器做的新增／編輯／刪除不通知自己——Realtime 會把自己的改動也廣播回來，整批重抓也會看到。
+// 看內容不看時間：送出前記下預期的結果，之後看到一模一樣的異動才算自己的，看到就用掉。規則見 docs/週表更新規則.md 第 14 條
+const mycalLocalEdits = new Set(); // { id, kind, result, settled }，照送出的順序
+// 送出前呼叫。id：預約編號，新增時還不知道就給 null；kind：只認這種異動；result：改完的內容。kind、result 沒給就不限
+// 回傳這筆記號，寫入有結果後交給 mycalSettleLocalEdit()
+function mycalMarkLocalEdit(id, { kind, result } = {}) {
+    const edit = { id, kind, result: result && mycalBookingContent(result), settled: false };
+    mycalLocalEdits.add(edit);
+    return edit;
 }
-function mycalIsLocalEdit(id) {
-    if (id == null) return false;
-    const key = String(id);
-    const ts = mycalLocalEdits.get(key);
-    if (ts == null) return false;
-    if (Date.now() - ts > MYCAL_LOCAL_EDIT_TTL_MS && ts < loadedAsOf) { mycalLocalEdits.delete(key); return false; }
-    return true;
+// 寫入有結果了。有錯誤代碼＝資料庫明確說沒寫進去，不留記號；沒有代碼（斷線、閘道逾時）＝不確定，記號留到看見那筆結果為止
+function mycalSettleLocalEdit(edit, error) {
+    if (!error) edit.settled = true;
+    else if (error.code) mycalLocalEdits.delete(edit);
 }
-// 新增的預約在伺服器回應前不知道 id（逾時的話一直不知道），送出前先用內容標記
-function mycalNewBookingKey(b) {
-    return ['new', b.date, b.room, mycalHHMM(b.startTime), mycalHHMM(b.endTime), b.title, b.organizer].join('|');
+// 這筆異動是不是自己改的。是的話用掉記號；同一筆預約更早寫完的也不再算數，不然別人之後改回那個樣子會被當成自己的。
+// 不是的話＝別人又動了這筆，自己寫完的全部不再算數
+function mycalTakeLocalEdit(kind, id, after) {
+    const edits = [...mycalLocalEdits];
+    const sameId = edit => edit.id != null && String(edit.id) === String(id);
+    const seen = edits.filter(edit => (edit.id == null || sameId(edit))
+        && (!edit.kind || edit.kind === kind)
+        && (!edit.result || (after && edit.result === mycalBookingContent(after))));
+    const outdated = edits.slice(0, seen.length ? edits.indexOf(seen[seen.length - 1]) : edits.length)
+        .filter(edit => sameId(edit) && edit.settled);
+    [...seen, ...outdated].forEach(edit => mycalLocalEdits.delete(edit));
+    return seen.length > 0;
+}
+// 使用者看得到的內容，拿來比兩筆是不是一樣。表單的時間只到分，資料庫的到秒
+function mycalBookingContent(b) {
+    return JSON.stringify([b.date, b.room, mycalHHMM(b.startTime), mycalHHMM(b.endTime), b.title, b.organizer, b.attendees || '']);
 }
 
 // 資料庫的時間是 HH:MM:SS，通知裡只顯示到分
@@ -8842,10 +8979,9 @@ function mycalFireNotification(built, id) {
 // 即時連線與整批重抓共用的守門：權限、開關、是否是自己剛做的動作都在這裡擋，
 // 呼叫端（applyBookings()）只管把 before/after 資料整理好，不重複寫這些判斷。
 function mycalNotifyEvent(kind, before, after) {
-    if (mycalNotifyState() !== 'on') return;
     const id = (after && after.id != null) ? after.id : (before ? before.id : null);
-    if (mycalIsLocalEdit(id)) return; // 自己剛做的改動，不通知自己
-    if (kind === 'insert' && mycalIsLocalEdit(mycalNewBookingKey(after))) return;
+    const own = mycalTakeLocalEdit(kind, id, after); // 通知沒開也要用掉記號，不然之後打開時會把別人的改動當成自己的
+    if (own || mycalNotifyState() !== 'on') return;
     const built = mycalBuildNotification(kind, before, after, mycalState.me);
     mycalFireNotification(built, id);
 }

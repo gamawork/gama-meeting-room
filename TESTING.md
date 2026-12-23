@@ -261,6 +261,8 @@ Asia/Taipei），變成誤以為防護還在。
 - 假後端自己的撞期判斷：`tests/unit/mock-guard.spec.mjs`。
 - Realtime 背景更新（新增彈窗開著時／詳情彈窗那筆被刪）：`tests/unit/realtime.spec.mjs`。
 - 週表自動更新（每 60 秒重抓、切回分頁重抓、異動通知）：`tests/unit/auto-refresh.spec.mjs`，範例表在 `docs/週表更新規則.md`，編號相同；時間用 `page.clock.runFor()` 推進。
+  伺服器單次筆數上限用 `mock.limitRows(10)` 演（請求要了總筆數就附在 `Content-Range`；`{ omitTotal: true }` 演不給總筆數），
+  用編號查的那次在 `mock.failReads()` 裡是 `'byId'`。推時鐘跨過重抓時間後不能再推超過 15 秒，不然那次重抓會變成逾時。
 - `loadBookings()` 查詢日期上下界（時區邊界）：`tests/unit/data-range.spec.mjs`。
 - 月檢視 locked 格子不可點開詳情：`tests/unit/locked-cell.spec.mjs`。
 - 共用送出路徑的第 1 層防撞閘門（`checkAndSaveBookings()` 裡的 `checkRecurringConflicts`
