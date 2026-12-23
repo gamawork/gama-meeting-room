@@ -158,6 +158,7 @@ class FakeBookingsTable {
         return 0;
       });
     }
+    rows = rows.slice(Number(params.get('offset')) || 0);
     const limit = params.get('limit');
     if (limit) rows = rows.slice(0, parseInt(limit, 10));
     const select = params.get('select') || '*';
@@ -293,6 +294,31 @@ function createRealtimeServer() {
   };
 }
 
+// ---- 分頁：單次筆數上限與總筆數 ----
+/**
+ * 照 PostgREST 的方式回一頁：最多給 maxRows 筆；請求帶 Prefer: count=exact 才在 Content-Range 附總筆數。
+ * 總筆數直接用類別上的 query() 算：測試可能換掉 table.query 來演伺服器少給，總數不能跟著變少。
+ */
+function pageResponse(table, request, url, rows, { maxRows = Infinity, omitTotal = false } = {}) {
+  const page = rows.slice(0, maxRows);
+  const response = { status: 200, contentType: 'application/json', body: JSON.stringify(page) };
+  if (omitTotal || !/count=exact/.test(request.headers().prefer || '')) return response;
+  const unpaged = new URL(url);
+  unpaged.searchParams.delete('offset');
+  unpaged.searchParams.delete('limit');
+  const total = FakeBookingsTable.prototype.query.call(table, unpaged).length;
+  const from = Number(url.searchParams.get('offset')) || 0;
+  return {
+    ...response,
+    status: page.length < total ? 206 : 200,
+    headers: {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Expose-Headers': 'Content-Range', // 跨網域時不列出來，前端讀不到
+      'Content-Range': `${page.length ? `${from}-${from + page.length - 1}` : '*'}/${total}`,
+    },
+  };
+}
+
 export function createSupabaseMock(initialRows = []) {
   const table = new FakeBookingsTable(initialRows);
   const violations = [];
@@ -307,6 +333,7 @@ export function createSupabaseMock(initialRows = []) {
   let readFault = null;
   let checkGate = null; // holdInsertsUntilChecked() 設的閘門：{ remaining, opened, open }
   let latencyMs = 0;
+  let paging; // limitRows() 設的 { maxRows, omitTotal }
 
   /** 照 verdict 演失敗，回傳 true 表示這個請求已處理完。演出來的失敗是測試要的，不記違規。 */
   async function playFault(route, verdict) {
@@ -410,10 +437,11 @@ export function createSupabaseMock(initialRows = []) {
           return route.abort();
         }
         requestLog.push({ method: 'GET', search: url.search });
+        const response = pageResponse(table, request, url, rows, paging); // 內容是送出請求當下的，扣住期間的變動不算
         const isConflictCheck = (url.searchParams.get('date') || '').startsWith('in.');
-        const kind = isConflictCheck ? 'check' : url.searchParams.has('order') ? 'load' : 'other';
+        const kind = isConflictCheck ? 'check' : url.searchParams.has('id') ? 'byId' : url.searchParams.has('order') ? 'load' : 'other';
         if (readFault && await playFault(route, readFault(kind))) return;
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
+        await route.fulfill(response);
         if (isConflictCheck && checkGate && --checkGate.remaining === 0) checkGate.open();
         return;
       }
@@ -528,7 +556,7 @@ export function createSupabaseMock(initialRows = []) {
     },
     /**
      * 讓讀取失敗。fn(kind) 回 { offline: true }／{ serverError: true }／{ hang: true }（不回應）就失敗，
-     * { empty: true } 回空清單，{ wait: promise } 先扣住、放行後給「送出請求當下」的資料，回 falsy 照常。kind：'check'＝送出前查空檔、'load'＝loadBookings()、'other'＝其餘。傳 null 取消。
+     * { empty: true } 回空清單，{ wait: promise } 先扣住、放行後給「送出請求當下」的資料，回 falsy 照常。kind：'check'＝送出前查空檔、'load'＝loadBookings()、'byId'＝用編號查、'other'＝其餘。傳 null 取消。
      */
     failReads(fn) {
       readFault = fn;
@@ -537,6 +565,10 @@ export function createSupabaseMock(initialRows = []) {
     holdInsertsUntilChecked(n) {
       checkGate = { remaining: n };
       checkGate.opened = new Promise(res => { checkGate.open = res; });
+    },
+    /** 伺服器一次最多給 maxRows 筆。omitTotal：請求要了總筆數也不給。 */
+    limitRows(maxRows, { omitTotal = false } = {}) {
+      paging = { maxRows, omitTotal };
     },
     /** 幫 GET／POST 加人工延遲（ms），用來撐開「衝突檢查到寫入之間的空窗」給雙擊測試用。 */
     setLatency(ms) {
