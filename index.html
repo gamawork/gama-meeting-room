@@ -2516,15 +2516,8 @@ html[lang="en"] .help-zh, html:not([lang="en"]) .help-en { display: none; }
 
                         <div class="form-group">
                             <label for="meetingRoom" data-i18n="form.location">Location</label>
-                            <select id="meetingRoom">
-                                <option value="" data-i18n="form.location.placeholder">Select a room</option>
-                                <option value="302" data-i18n="room.302">302</option>
-                                <option value="301" data-i18n="room.301">301</option>
-                                <option value="茶水間" data-i18n="room.茶水間">Pantry</option>
-                                <option value="囧尼辦公室" data-i18n="room.囧尼辦公室">Johnny Office</option>
-                                <option value="街口辦公室" data-i18n="room.街口辦公室">Jackal Office</option>
-                                <option value="會客區" data-i18n="room.會客區">Reception Area</option>
-                            </select>
+                            <select id="meetingRoom"></select><!-- 選項由 renderRoomOptions() 產生 -->
+                            <div id="meetingRoomError" style="margin-top: 6px; font-size: 12px; color: #dc2626;" data-i18n="directory.loadFailed" hidden></div>
                         </div>
 
                         <div class="form-group">
@@ -3068,6 +3061,7 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                 'form.editModal.seriesBtn': '🔄 Edit future series',
                 'form.editModal.seriesDesc': 'Change this and all future meetings',
                 'form.editModal.cancel': '❌ Cancel',
+                'directory.loadFailed': 'List failed to load. Please refresh.',
                 'room.302': '302',
                 'room.301': '301',
                 'room.小會議室': '302',
@@ -3401,6 +3395,7 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                 'form.editModal.seriesBtn': '🔄 編輯未來系列',
                 'form.editModal.seriesDesc': '修改從此次開始的所有後續會議',
                 'form.editModal.cancel': '❌ 取消',
+                'directory.loadFailed': '清單載入失敗，請重新整理',
                 'room.302': '302',
                 'room.301': '301',
                 'room.小會議室': '302',
@@ -3698,6 +3693,9 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
 
         function tRoom(room) {
             if (!room) return '';
+            const info = MYCAL_ROOM_BY_ID[room];
+            if (info) return currentLang === 'zh' ? info.nameZh : info.nameEn;
+            // 名單還沒到或讀不到時，舊預約仍用這份字表翻譯
             const key = 'room.' + room;
             const dict = I18N[currentLang] || I18N.en;
             return (dict && dict[key] != null) ? dict[key] : room;
@@ -3747,13 +3745,7 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                     sel.options[0].textContent = t('form.time.placeholder');
                 }
             });
-            const roomSel = document.getElementById('meetingRoom');
-            if (roomSel) {
-                Array.from(roomSel.options).forEach(function(opt) {
-                    if (opt.value === '') opt.textContent = t('form.location.placeholder');
-                    else opt.textContent = tRoom(opt.value);
-                });
-            }
+            renderRoomOptions();
             const recurringWeeks = document.getElementById('recurringWeeks');
             if (recurringWeeks && typeof updateRecurringPeriodOptions === 'function') {
                 const recurringType = document.getElementById('recurringType');
@@ -3806,74 +3798,143 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
         let editMode = 'single'; // 'single' 或 'series'
         let pendingEditBooking = null;
         let futureBookingsToEdit = [];
-        const attendeeGroups = [
-            ['囧尼', 'Vicky', 'Joanne', 'Renee', 'Norah', 'Jessie', 'Travis'],
-            ['Jackal', 'Rex'],
-            ['Faust', 'Yi', 'Louis', 'Jason', 'Dylan'],
-            ['姿驊', 'Moy', 'TY', 'Jackson', 'Ray', 'Angus', 'Alyce', 'Casey', 'Ken', 'Hans', 'Jimmy', 'Sam'],
-            ['Ryan', 'Stan', 'Howard', 'Betty'],
-            ['小威', 'Ren', 'Allen', 'Wei', 'Hunter'],
-            ['Victor', '鵬富', '子萱']
-        ];
-        const attendeeDirectory = attendeeGroups.flat();
-        const organizerDirectory = [...attendeeDirectory];
 
-        // 成員中英文對照：key 為 attendeeGroups 內的正規名（實際寫入 DB 的值），
-        // value 為別名清單，只參與搜尋比對，不會顯示出來。新增成員時兩邊都要補。
-        const MEMBER_ALIASES = {
-            '囧尼': ['Johnny'],
-            'Vicky': ['賴蕙娟'],
-            'Joanne': ['郭景涵'],
-            'Renee': ['邱宇柔'],
-            'Norah': ['何沛蓉'],
-            'Jessie': ['潘亮妤'],
-            'Travis': ['黃郁絢'],
-            'Jackal': ['陳俊良'],
-            'Rex': ['黃元邑'],
-            'Faust': ['郭慧彬'],
-            'Yi': ['黃易'],
-            'Louis': ['李宣槿'],
-            'Jason': ['王正頡'],
-            'Dylan': ['林東慶'],
-            '姿驊': ['Ivory'],
-            'Moy': ['吳莤郁'],
-            'TY': ['杜亭燁'],
-            'Jackson': ['林峻賢'],
-            'Ray': ['張家銘'],
-            'Angus': ['黃奕翔'],
-            'Alyce': ['黃玟瑜'],
-            'Casey': ['楊智婷'],
-            'Ken': ['江益愷'],
-            'Hans': ['杜佳瀚'],
-            'Jimmy': ['陳俊豪'],
-            'Ryan': ['陳協駿'],
-            'Stan': ['張育豪'],
-            'Howard': ['江浩文'],
-            'Betty': ['楊瑩淑'],
-            '小威': ['Brian'],
-            'Ren': ['江仁豪'],
-            'Allen': ['林泰安'],
-            'Wei': ['宋煥為'],
-            'Hunter': ['黃群哲'],
-            'Victor': ['朱余晟'],
-            '鵬富': ['Kasen'],
-            '子萱': ['Yuna']
-        };
+        // ===== 名單與會議室（規則 docs/名單與會議室.md） =====
+        // 同事、分組、會議室放在資料庫 members、member_teams、rooms，程式裡不寫死、也不另藏備用的一份。
+        // 改名單的寫法見 docs/ideas/vm-migration/scripts/member-directory.sql 檔頭。
+        // 下面的變數由 applyDirectory() 一次算好，其他地方只讀不改
+        const DIRECTORY_STORE_KEY = 'gama_directory'; // 這台瀏覽器上次讀到的名單
+        let directory = null;            // 目前這份 { members, teams, rooms }，含離職與停用的；null＝一份都沒有
+        let directoryStatus = 'loading'; // 這次開頁讀最新名單：'loading'／'ready'／'failed'
+        let attendeeDirectory = [];      // 在職同事，選單照這個順序
+        let organizerDirectory = [];
+        let MEMBER_ALIASES = {};         // 在職同事 → 別名清單，只參與搜尋比對，不會顯示出來
+        let MEMBER_ALIAS_INDEX = {};     // 在職同事的任何名稱形式（小寫）→ 正規名（實際寫入 DB 的值）
+        let MEMBER_COLOR_GROUPS = {};    // 任何名稱形式（小寫）→ 標籤顏色組。含離職的人：舊預約的顏色要照舊
+        let ATTENDEE_TEAMS = [];         // 分組與在職成員。選分組會展開成個別人名寫入，DB 不存組名，改分組不會動到既有預約
+        let ALL_ROOMS = [];              // 全部會議室，含停用的
+        let MYCAL_ROOMS = [];            // 啟用中、可以訂的
+        let MYCAL_ROOM_BY_ID = {};       // 含停用的：舊預約還要用到名稱與顏色
 
-        // 反向索引：任何名稱形式（小寫）→ 正規名。正規名本身優先，別名不覆寫既有 key。
-        const MEMBER_ALIAS_INDEX = (function() {
-            const index = {};
-            attendeeDirectory.forEach(name => {
-                index[normalizeAttendeeName(name).toLowerCase()] = name;
+        // 三張表都要有能用的資料才算數：少了哪一張，選單都會缺人或缺會議室
+        function isUsableDirectory(dir) {
+            return !!dir && [dir.members, dir.teams, dir.rooms].every(Array.isArray)
+                && dir.members.some(m => m.active) && dir.teams.length > 0 && dir.rooms.some(r => r.active);
+        }
+
+        // 套用一份名單：只算變數，不碰畫面
+        function applyDirectory(dir) {
+            const formKey = value => normalizeAttendeeName(value).toLowerCase();
+            const active = dir.members.filter(m => m.active);
+            const names = active.map(m => m.name);
+            const activeFirst = active.concat(dir.members.filter(m => !m.active));
+            // 正規名優先，別名不覆寫既有的
+            const indexForms = (members, valueOf) => {
+                const index = {};
+                members.forEach(m => { index[formKey(m.name)] = valueOf(m); });
+                members.forEach(m => m.aliases.forEach(alias => {
+                    const key = formKey(alias);
+                    if (key && !index[key]) index[key] = valueOf(m);
+                }));
+                return index;
+            };
+            const aliasIndex = indexForms(active, m => m.name);
+            const colorGroups = indexForms(activeFirst, m => m.color_group);
+            const teams = dir.teams.map(team => ({
+                name: team.name,
+                aliases: team.aliases,
+                members: active.filter(m => m.teams.includes(team.name)).map(m => m.name)
+            }));
+            const rooms = dir.rooms.map(r => ({
+                id: r.id, nameZh: r.name_zh, nameEn: r.name_en,
+                bar: r.color_bar, soft: r.color_soft, text: r.color_text, active: r.active
+            }));
+
+            // 資料庫不擋打錯的組名，結果是選那一組時默默少帶人，所以在 console 示警
+            active.forEach(m => {
+                const unknown = m.teams.filter(name => !dir.teams.some(team => team.name === name));
+                if (unknown.length) console.warn('[名單] ' + m.name + ' 的分組不存在：' + unknown.join(', '));
             });
-            Object.keys(MEMBER_ALIASES).forEach(canonical => {
-                (MEMBER_ALIASES[canonical] || []).forEach(alias => {
-                    const key = normalizeAttendeeName(alias).toLowerCase();
-                    if (key && !index[key]) index[key] = canonical;
-                });
-            });
-            return index;
-        })();
+
+            // 全部算完才換上，資料有問題時不會停在換到一半的狀態
+            directory = dir;
+            attendeeDirectory = names;
+            organizerDirectory = [...names];
+            MEMBER_ALIASES = Object.fromEntries(active.map(m => [m.name, m.aliases]));
+            MEMBER_ALIAS_INDEX = aliasIndex;
+            MEMBER_COLOR_GROUPS = colorGroups;
+            ATTENDEE_TEAMS = teams;
+            ALL_ROOMS = rooms;
+            MYCAL_ROOMS = rooms.filter(r => r.active);
+            MYCAL_ROOM_BY_ID = Object.fromEntries(rooms.map(r => [r.id, r]));
+        }
+
+        // 開頁先用上次存的那份。沒有、壞掉、私密視窗讀不到，都當作沒有
+        function applyStoredDirectory() {
+            try {
+                const stored = JSON.parse(localStorage.getItem(DIRECTORY_STORE_KEY));
+                if (isUsableDirectory(stored)) applyDirectory(stored);
+            } catch (e) {
+                console.warn('上次存的名單不能用:', e);
+            }
+        }
+
+        // 讀最新的名單。讀失敗、逾時或讀到空清單，都保留手上那份、不跳視窗
+        async function loadDirectory() {
+            try {
+                if (!supabaseClient) throw new Error('資料庫未連接');
+                // members 一定要逐欄寫，信箱那欄不開放，select * 會整個被拒
+                const queries = [
+                    supabaseClient.from('members').select('name,aliases,teams,color_group,active').order('sort_order').order('name'),
+                    supabaseClient.from('member_teams').select('name,aliases').order('sort_order').order('name'),
+                    supabaseClient.from('rooms').select('id,name_zh,name_en,color_bar,color_soft,color_text,active').order('sort_order').order('id')
+                ];
+                const { response: results } = await withTimeout(BOOKING_REQUEST_TIMEOUT_MS, signal => Promise.all(queries.map(q => q.abortSignal(signal))));
+                const failed = results.find(r => r.error);
+                if (failed) throw failed.error;
+                const [members, teams, rooms] = results.map(r => r.data);
+                const latest = { members, teams, rooms };
+                if (!isUsableDirectory(latest)) throw new Error('讀到空的名單');
+
+                directoryStatus = 'ready';
+                const latestText = JSON.stringify(latest);
+                if (latestText === JSON.stringify(directory)) return; // 跟上次一樣，不用重畫
+                applyDirectory(latest);
+                try { localStorage.setItem(DIRECTORY_STORE_KEY, latestText); } catch (e) { /* 存不了就下次再讀 */ }
+            } catch (error) {
+                console.error('名單讀取失敗:', error);
+                directoryStatus = 'failed';
+                if (directory) return;
+            }
+            renderDirectory();
+        }
+
+        // 名單換新，或第一次開就讀不到：用到名單的畫面重畫一次，表單裡已經選的不動
+        function renderDirectory() {
+            renderRoomOptions();
+            updateSubmitBtnState();
+            if (document.getElementById('organizerDropdown').classList.contains('open')) renderOrganizerDropdown();
+            if (document.getElementById('attendeesDropdown').classList.contains('open')) renderAttendeesDropdown();
+            updateSchedule();
+            mycalOnDirectoryChanged();
+        }
+
+        // 一份名單都沒有時，選單裡要顯示的字
+        function directoryEmptyText() {
+            return t(directoryStatus === 'failed' ? 'directory.loadFailed' : 'app.loading');
+        }
+
+        // 側欄的會議室下拉。只列啟用中的；原本選的還在就保留。讀不到的說明放在下拉下面那行，側欄窄、放選項裡會被切掉
+        function renderRoomOptions() {
+            const select = document.getElementById('meetingRoom');
+            const selected = select.value;
+            const failed = !directory && directoryStatus === 'failed';
+            document.getElementById('meetingRoomError').hidden = !failed;
+            const placeholder = t(directory || failed ? 'form.location.placeholder' : 'app.loading');
+            select.innerHTML = `<option value="">${escapeHtml(placeholder)}</option>`
+                + MYCAL_ROOMS.map(r => `<option value="${escapeHtml(r.id)}">${escapeHtml(tRoom(r.id))}</option>`).join('');
+            if (MYCAL_ROOMS.some(r => r.id === selected)) select.value = selected;
+        }
 
         // 別名 → 正規名；查不到就回傳原字串，保留名單外自由輸入的能力
         function resolveMemberName(input) {
@@ -3899,31 +3960,6 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
         function matchesMemberQuery(name, query) {
             return matchesNameForms(getMemberSearchForms(name), query);
         }
-
-        // 群組名單。members 一律填正規名；選取群組時會展開成個別人名寫入，
-        // DB 不存群組名稱，因此日後改這裡不會動到既有預約的與會者紀錄。
-        // 陣列順序即下拉選單的顯示順序
-        const ATTENDEE_TEAMS = [
-            { name: 'C++', aliases: [], members: ['Faust', 'Yi', 'Louis', 'Jason', 'Dylan'] },
-            { name: 'Web', aliases: [], members: ['姿驊', 'Moy', 'TY', 'Jackson', 'Ray', 'Angus', 'Alyce', 'Casey', 'Ken', 'Hans', 'Jimmy', 'Sam'] },
-            { name: 'QA', aliases: [], members: ['Ryan', 'Stan', 'Howard', 'Betty'] },
-            { name: 'TSE', aliases: [], members: ['小威', 'Ren', 'Allen', 'Hunter'] },
-            { name: 'IT', aliases: [], members: ['小威', 'Wei'] },
-            { name: 'DBA', aliases: [], members: ['Victor', '鵬富', '子萱'] },
-            { name: 'GGM', aliases: ['管理部'], members: ['囧尼', 'Joanne', 'Renee', 'Norah'] },
-            { name: 'BD', aliases: ['業務部'], members: ['Travis', 'Jessie'] },
-            { name: 'Book Club', aliases: ['讀書會'], members: ['囧尼', 'Joanne', 'Jackal', 'Rex', 'Faust', '姿驊', 'TY', 'Ryan', '小威', 'Victor'] }
-        ];
-
-        // 成員被改名或刪除時，群組會默默少加人；開發階段先在 console 示警
-        (function validateAttendeeTeams() {
-            ATTENDEE_TEAMS.forEach(function(team) {
-                const unknown = team.members.filter(member => !attendeeDirectory.includes(member));
-                if (unknown.length) {
-                    console.warn('[ATTENDEE_TEAMS] ' + team.name + ' 含名單外成員：' + unknown.join(', '));
-                }
-            });
-        })();
 
         // 下拉顯示用；中英不同名才括號附註，例如 GGM（管理部）
         function getTeamLabel(team) {
@@ -4307,7 +4343,6 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
         }
 
         function getTagToneClass(name) {
-            const normalized = resolveMemberName(name);
             const tones = [
                 'booking-tag-amber',
                 'booking-tag-red',
@@ -4318,13 +4353,8 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                 'booking-tag-orange'
             ];
 
-            for (let groupIndex = 0; groupIndex < attendeeGroups.length; groupIndex++) {
-                if (attendeeGroups[groupIndex].includes(normalized)) {
-                    return tones[groupIndex];
-                }
-            }
-
-            return 'booking-tag-blue';
+            const colorGroup = MEMBER_COLOR_GROUPS[normalizeAttendeeName(name).toLowerCase()]; // 1～7
+            return tones[colorGroup - 1] || 'booking-tag-blue';
         }
 
         function renderBookingTags(rawValue, mode = 'single') {
@@ -8084,10 +8114,13 @@ function showModal(title, message, onConfirm = null, options = {}) {
                 loadingOverlay.style.display = show ? 'flex' : 'none';
             }
             
-            const submitBtn = document.getElementById('submitBtn');
-            if (submitBtn) {
-                submitBtn.disabled = show;
-            }
+            updateSubmitBtnState();
+        }
+
+        // 側欄送出鈕：載入中，或還沒有會議室可選（名單沒到、讀不到）時不能按
+        function updateSubmitBtnState() {
+            const loading = document.getElementById('loadingOverlay')?.style.display === 'flex';
+            document.getElementById('submitBtn').disabled = loading || MYCAL_ROOMS.length === 0;
         }
 
         // 事件監聽器設定
@@ -8307,6 +8340,11 @@ function scrollToForm() {
         function initialize() {
             console.log('開始初始化系統...');
 
+            // 先用上次存的名單，下面各個選單才有人和會議室可列；最新的由 loadDirectory() 讀
+            applyStoredDirectory();
+            renderRoomOptions();
+            updateSubmitBtnState();
+
             // 套用語言（讀取 localStorage 或預設 en）
             try {
                 document.documentElement.lang = currentLang === 'zh' ? 'zh-TW' : 'en';
@@ -8338,6 +8376,7 @@ function scrollToForm() {
 
             // 初始化 Supabase 並載入資料
             initializeSupabase();
+            loadDirectory();
 
             console.log('系統初始化完成');
         }
@@ -8347,20 +8386,11 @@ function scrollToForm() {
 
 // ========================================================================
 // 「我的行事曆」頁籤（移植自 docs/ideas/my-calendar/mockup.html）。
-// 名單、時段防撞、i18n 全部接現有程式：attendeeGroups/MEMBER_ALIASES、
+// 名單、時段防撞、i18n 全部接現有程式：attendeeDirectory/MYCAL_ROOMS（見「名單與會議室」一節）、
 // checkAndSaveBookings()／isSubmitting（跟側欄共用同一條防撞路徑）、I18N/t()/tRoom()。
 // 識別碼一律加 mycal 前綴，避免跟既有 id/class 撞名（#bookingModal、#bookingForm、#todayBtn 都已存在）。
 // ========================================================================
 const MYCAL_STORE_KEY = 'gama_my_name';
-const MYCAL_ROOMS = [
-    { id: '302',        bar: '#3b82f6', soft: '#dbeafe', text: '#1e3a8a' },
-    { id: '301',        bar: '#e11d48', soft: '#ffe4e6', text: '#881337' },
-    { id: '茶水間',     bar: '#10b981', soft: '#d1fae5', text: '#065f46' },
-    { id: '囧尼辦公室', bar: '#8b5cf6', soft: '#ede9fe', text: '#4c1d95' },
-    { id: '街口辦公室', bar: '#f97316', soft: '#ffedd5', text: '#7c2d12' },
-    { id: '會客區',     bar: '#06b6d4', soft: '#cffafe', text: '#155e75' }
-];
-const MYCAL_ROOM_BY_ID = Object.fromEntries(MYCAL_ROOMS.map(r => [r.id, r]));
 // 跟側欄表單一致的 09:00-18:00 半小時網格（見 initializeTimeSelects()）
 const MYCAL_DAY_START = 9 * 60, MYCAL_DAY_END = 18 * 60, MYCAL_STEP = 30;
 const MYCAL_SLOTS = (MYCAL_DAY_END - MYCAL_DAY_START) / MYCAL_STEP;
@@ -8384,10 +8414,12 @@ function mycalClampDate(d) { return d < MYCAL_RANGE_START ? new Date(MYCAL_RANGE
 
 // ---------- 狀態 ----------
 function mycalLoadName() {
-    try {
-        const v = localStorage.getItem(MYCAL_STORE_KEY);
-        return attendeeDirectory.includes(v) ? v : null;
-    } catch (e) { return null; }
+    try { return mycalKnownName(localStorage.getItem(MYCAL_STORE_KEY)); } catch (e) { return null; }
+}
+// 名字要在名單上（在職）才算數，不然當作還沒選過。一份名單都沒有時先相信它，名單到了再核對；
+// 存在瀏覽器的那個名字不清掉
+function mycalKnownName(v) {
+    return v && (!directory || attendeeDirectory.includes(v)) ? v : null;
 }
 function mycalSaveName(v) {
     try { localStorage.setItem(MYCAL_STORE_KEY, v); } catch (e) { /* 私密視窗等情況存不了，這次 session 仍可用 */ }
@@ -8525,11 +8557,13 @@ function mycalBindTabs() {
 let mycalPickerActive = 0;
 function mycalRenderPicker(q) {
     const query = normalizeAttendeeName(q || '').toLowerCase();
-    const names = organizerDirectory.filter(n => matchesMemberQuery(n, query));
+    let names = organizerDirectory.filter(n => matchesMemberQuery(n, query));
+    // 第一次開就讀不到名單：打什麼字就用那個名字
+    if (!directory && directoryStatus === 'failed' && query) names = [normalizeAttendeeName(q)];
     mycalPickerActive = 0;
     document.getElementById('mycalPickerList').innerHTML = names.length
         ? names.map((n, i) => `<button type="button" class="organizer-option mycal-name-btn${n === mycalState.me ? ' mycal-cur' : ''}${i === 0 ? ' keyboard-active' : ''}" data-name="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join('')
-        : `<p class="mycal-picker-hint">${escapeHtml(t('mycal.picker.noMatch'))}</p>`;
+        : `<p class="mycal-picker-hint">${escapeHtml(directory ? t('mycal.picker.noMatch') : directoryEmptyText())}</p>`;
 }
 function mycalOpenPicker() {
     document.getElementById('mycalPickerSearch').value = '';
@@ -8623,16 +8657,13 @@ async function mycalToggleNotify() {
     mycalRenderNotifyBtn();
 }
 // 說明彈窗的「串接 API」段：只在網頁與 API 同網址時顯示（VM 版部署時把 SUPABASE_URL 換成 window.location.origin），
-// GitHub Pages 連雲端、不同網址，就維持隱藏。網址與金鑰取網頁當下用的那組，會議室清單取預約表單的選項。
+// GitHub Pages 連雲端、不同網址，就維持隱藏。網址與金鑰取網頁當下用的那組，會議室清單見 mycalRenderHelpRooms()。
 function mycalInitHelpApi() {
     if (SUPABASE_URL !== window.location.origin) return;
     const setup = `BASE=${SUPABASE_URL}\nKEY=${SUPABASE_ANON_KEY}`;
-    const rooms = Array.from(document.querySelectorAll('#meetingRoom option')).map(o => o.value).filter(Boolean);
     const modal = document.getElementById('helpModal');
     modal.querySelectorAll('.help-api').forEach(sec => {
         sec.querySelector('[data-api-setup]').textContent = setup;
-        const roomsEl = sec.querySelector('[data-api-rooms]');
-        roomsEl.textContent = rooms.join(roomsEl.dataset.sep);
         sec.hidden = false;
     });
     // 「全部複製」：依畫面上該語言那份 .help-api 當下的 DOM 組成純文字（程式碼區塊用 ``` 包起來），不含任何按鈕文字
@@ -8659,6 +8690,12 @@ function mycalInitHelpApi() {
         if (btn) { copyModalContent(btn.previousElementSibling.textContent, 'notify.copied', mycalToast); return; }
         const all = e.target?.closest?.('.help-api-copyall');
         if (all) copyModalContent(collectApiText(all.closest('.help-api')), 'notify.copied', mycalToast);
+    });
+}
+// 「串接 API」的會議室清單：可以訂的那幾間，跟著名單走。中英兩份各自固定語言，不看目前介面語言
+function mycalRenderHelpRooms() {
+    document.querySelectorAll('[data-api-rooms]').forEach(el => {
+        el.textContent = MYCAL_ROOMS.map(r => r.id).join(el.dataset.sep);
     });
 }
 function mycalBindNotifyBtn() {
@@ -9047,7 +9084,7 @@ function mycalRenderTimeGrid(view, cols, colMin) {
     const times = Array.from({ length: MYCAL_SLOTS }, (_, i) => `<div>${mycalHm(MYCAL_DAY_START + i * MYCAL_STEP)}</div>`).join('');
     const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
     const body = cols.map((col, ci) => {
-        const slots = Array.from({ length: MYCAL_SLOTS }, (_, i) => {
+        const slots = col.retired ? '' : Array.from({ length: MYCAL_SLOTS }, (_, i) => {
             const s = MYCAL_DAY_START + i * MYCAL_STEP;
             const label = `${mycalHm(s)} – ${mycalHm(s + MYCAL_STEP)}  ${col.room ? t('mycal.slot.free') : t('mycal.slot.add')}`;
             return `<div class="mycal-slot" data-col="${ci}" data-s="${s}" data-label="${escapeHtml(label)}"></div>`;
@@ -9111,8 +9148,13 @@ function mycalRenderDay(view) {
     const all = mycalBookingsOnDate(ds);
     const mineCount = all.filter(mycalIsMine).length;
     document.getElementById('mycalViewCount').textContent = t('mycal.count.dayMix', { mine: mineCount, all: all.length });
-    const cols = MYCAL_ROOMS.map(r => ({
-        date: ds, weekend: false, room: r.id,
+    if (!directory) { // 排不出會議室欄位，要說清楚，不能看起來像當天沒有預約
+        view.innerHTML = `<div class="mycal-empty"><p>${escapeHtml(directoryEmptyText())}</p></div>`;
+        return;
+    }
+    // 停用的會議室：當天還有舊預約才列，而且不能點空白格來訂（retired）
+    const cols = ALL_ROOMS.filter(r => r.active || all.some(b => b.room === r.id)).map(r => ({
+        date: ds, weekend: false, room: r.id, retired: !r.active,
         items: all.filter(b => b.room === r.id).map(b => mycalToGridItem(b, mycalIsMine(b))),
         head: `<div class="mycal-tg-head" style="${mycalRoomStyle(r.id)}"><span class="mycal-rdot"></span>${escapeHtml(tRoom(r.id))}</div>`
     }));
@@ -9248,9 +9290,15 @@ function mycalBindDetailActions() {
 }
 
 // ---------- 新增預約：跟側欄共用 checkAndSaveBookings()／isSubmitting ----------
-function mycalInitBookingStatics() {
-    document.getElementById('mycalFOrganizer').innerHTML = attendeeDirectory.map(p => `<option>${escapeHtml(p)}</option>`).join('');
+// 主辦人下拉與與會者的建議清單。selected 不在名單上也列出來（名單讀不到，或剛好在開著視窗時離職），選好的才不會變成別人
+function mycalRenderPeople(selected) {
+    const organizers = selected && !attendeeDirectory.includes(selected) ? [selected, ...attendeeDirectory] : attendeeDirectory;
+    const select = document.getElementById('mycalFOrganizer');
+    select.innerHTML = organizers.map(p => `<option>${escapeHtml(p)}</option>`).join('');
+    select.value = selected;
     document.getElementById('mycalPeopleList').innerHTML = attendeeDirectory.map(p => `<option value="${escapeHtml(p)}">`).join('');
+}
+function mycalInitBookingStatics() {
     // 日期欄限制在可瀏覽範圍內：送出前 mycalValidate()／mycalSubmitBooking() 還會再檢查一次
     document.getElementById('mycalFDate').min = formatDate(MYCAL_RANGE_START);
     document.getElementById('mycalFDate').max = formatDate(MYCAL_RANGE_END);
@@ -9268,7 +9316,7 @@ function mycalOpenBooking(opts) {
     document.getElementById('mycalFStart').innerHTML = mycalTimeOpts(MYCAL_DAY_START, MYCAL_DAY_END - MYCAL_STEP, s);
     document.getElementById('mycalFEnd').innerHTML = mycalTimeOpts(s + MYCAL_STEP, MYCAL_DAY_END, e);
     document.getElementById('mycalFTitle').value = '';
-    document.getElementById('mycalFOrganizer').value = mycalState.me;
+    mycalRenderPeople(mycalState.me);
     mycalAttendees = [];
     mycalRenderChips();
     // 每次開新表單重設週期預約勾選：跟側欄 resetForm() 一樣不記上一次的狀態
@@ -9285,7 +9333,8 @@ function mycalOpenBooking(opts) {
 function mycalRenderRooms(selected) {
     const date = document.getElementById('mycalFDate').value;
     const s = +document.getElementById('mycalFStart').value, e = +document.getElementById('mycalFEnd').value;
-    document.getElementById('mycalFRoom').innerHTML = `<option value="">${escapeHtml(t('mycal.booking.roomPlaceholder'))}</option>` + MYCAL_ROOMS.map(r => {
+    const placeholder = directory ? t('mycal.booking.roomPlaceholder') : directoryEmptyText();
+    document.getElementById('mycalFRoom').innerHTML = `<option value="">${escapeHtml(placeholder)}</option>` + MYCAL_ROOMS.map(r => {
         const free = mycalIsFree(date, r.id, s, e);
         return `<option value="${escapeHtml(r.id)}"${r.id === selected ? ' selected' : ''}>${escapeHtml(tRoom(r.id))}${free ? '' : escapeHtml(t('mycal.booking.roomTaken'))}</option>`;
     }).join('');
@@ -9330,7 +9379,8 @@ function mycalValidate() {
     const recurType = document.getElementById('mycalFRecurType').value;
     const recurWeeks = parseInt(document.getElementById('mycalFRecurWeeks').value, 10);
     let ok = false;
-    if (!date || !room) { hint.textContent = t('mycal.booking.hintPickDateRoom'); hint.className = 'mycal-hint'; }
+    if (!directory) { hint.textContent = directoryEmptyText(); hint.className = directoryStatus === 'failed' ? 'mycal-hint mycal-bad' : 'mycal-hint'; }
+    else if (!date || !room) { hint.textContent = t('mycal.booking.hintPickDateRoom'); hint.className = 'mycal-hint'; }
     // 只限制第一次的日期，跟側欄一致——週期預約後面幾次落在可瀏覽範圍外是允許的
     else if (!mycalInRange(mycalParseDate(date))) { hint.textContent = t('mycal.booking.hintOutOfRange'); hint.className = 'mycal-hint mycal-bad'; }
     else if (!isRecurring && !mycalIsFree(date, room, s, e)) { hint.textContent = t('mycal.booking.hintTaken', { room: tRoom(room) }); hint.className = 'mycal-hint mycal-bad'; }
@@ -9359,13 +9409,13 @@ function mycalRenderChips() {
         box.insertBefore(chip, input);
     });
 }
-// 只接受名單內的人（含別名比對），跟側欄「可自由輸入名單外人員」的行為不同，照樣稿刻意如此
+// 只接受名單內的人（含別名比對），跟側欄「可自由輸入名單外人員」的行為不同，照樣稿刻意如此；一份名單都沒有時才收手打的
 function mycalAddAttendee(raw) {
     const q = normalizeAttendeeName(raw).toLowerCase();
     if (!q) return;
     const resolved = resolveMemberName(raw);
     const organizerVal = document.getElementById('mycalFOrganizer').value;
-    if (attendeeDirectory.includes(resolved) && !mycalAttendees.includes(resolved) && resolved !== organizerVal) {
+    if ((!directory || attendeeDirectory.includes(resolved)) && !mycalAttendees.includes(resolved) && resolved !== organizerVal) {
         mycalAttendees.push(resolved);
         mycalRenderChips();
     }
@@ -9570,6 +9620,18 @@ function mycalOnLangChanged() {
     }
 }
 
+// ---------- 名單換新，或第一次開就讀不到（見 renderDirectory()） ----------
+function mycalOnDirectoryChanged() {
+    mycalState.me = mycalKnownName(mycalState.me) || mycalLoadName();
+    mycalRenderMeChip();
+    mycalRenderPeople(document.getElementById('mycalFOrganizer').value);
+    mycalRenderHelpRooms();
+    if (mycalModalStack.includes(document.getElementById('mycalPickerModal'))) {
+        mycalRenderPicker(document.getElementById('mycalPickerSearch').value);
+    }
+    mycalOnDataChanged(); // 月／週／日畫面，與開著的新增視窗（會議室下拉、提示）、詳情視窗
+}
+
 // ---------- 啟動 ----------
 function initMycalCalendar() {
     mycalState.me = mycalLoadName();
@@ -9600,6 +9662,7 @@ function initMycalCalendar() {
         video.play().catch(() => { /* 瀏覽器擋自動播放時，使用者按播放鍵即可 */ });
     });
     mycalInitHelpApi();
+    mycalRenderHelpRooms();
     // 頁面載入先檢查一次（此時 bookings 通常還是空的，之後 loadBookings() 完成會經
     // mycalOnDataChanged() 再檢查一次），另外每 30 秒背景檢查一次（背景分頁會被瀏覽器降頻，可接受）
     mycalCheckReminders();

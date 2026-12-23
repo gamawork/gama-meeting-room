@@ -18,6 +18,7 @@
 | 進度、驗收清單、交接、待決 | `TODO.md`；完成的工作項在 `archive/TODO-封存.md` |
 | 為什麼這樣設計、已結案的裁定 | 尚無獨立決策紀錄檔（見 `SPEC.md`；使用者 2026-09-27 的裁定目前寫在 `TODO.md`） |
 | 改行為時要同步更新的正本 | `SPEC.md` 或其子檔（同一 commit 內，見全域 `rules/judgment.md` R2 第 5 項） |
+| 同事、分組、會議室名單（報到、離職、換組、停用會議室） | 資料庫的 `members`、`member_teams`、`rooms`，`index.html` 沒有寫死的名單。規則 `docs/名單與會議室.md`；改名單的 SQL 範例在 `docs/ideas/vm-migration/scripts/member-directory.sql` 檔頭，改完同事重新整理就看到，不用改程式、不用部署 |
 | 專案層使用情境與已完成功能 | `docs/使用情境.md` |
 | 「我的行事曆」規格與互動基準 | `docs/ideas/my-calendar/README.md` |
 | 系統程式與節日資料流 | `index.html` |
@@ -64,7 +65,7 @@ add column if not exists attendees text;
 Supabase 通知（使用者 2026-10-27 轉貼）：2026-10-30 起，既有專案在 `public` 新建的表不再自動開放給 Data API，
 要明確 `GRANT`，否則 supabase-js 會回 `permission denied`。既有的表保留原權限、不受影響。
 
-- 2026-10-27 實查：前端只用 `bookings` 一張表（`index.html` 的 `.from('bookings')`），repo 內沒有建表 SQL 或 migration，目前不受影響。
+- 前端用到四張表：`bookings`（讀寫），`members`、`member_teams`、`rooms`（只讀，`index.html` 的 `loadDirectory()`）。`members` 要逐欄寫，信箱那欄不開放，`select *` 會整個被拒。
 - 之後要新增表時，建表與 GRANT 寫在同一段 SQL；地端由 Claude 執行（D-6，見下方），雲端由使用者執行。
 - **地端相反**：預設會把新表全開給網頁金鑰，所以要先 `revoke all ... from public, anon, authenticated, service_role`（流水號、函式也要），再給需要的權限。範例：`docs/ideas/vm-migration/scripts/member-directory.sql`、`booking-changes.sql`。
   前端用的是公開金鑰（`anon` 角色）直接讀寫，所以前端要寫入的表，`anon` 也要給寫入權限，不能只照信裡範例給 `select`：
@@ -179,7 +180,7 @@ remote 走 SSH host 別名 `SSH-gamawork`（`git remote -v` 2026-09-07 實查）
 - 腳本只上傳已 commit 的 `index.html`、`gama.ico`；到 VM 上才把 Supabase 網址換成 `window.location.origin`、金鑰換成地端（金鑰從 VM 的 `~/supabase-project/.env` 讀）。
 - 網頁與 API 同網址（使用者 2026-11-09）：nginx 設定正本是 `docs/ideas/vm-migration/scripts/nginx-site.conf`，部署時放 VM `~/site-conf/default.conf`，把 `/rest/v1`、`/realtime/v1`（WebSocket）轉給 port 8000，其他給靜態網頁；用 IP 或網域打開都能用，之後開 HTTPS 只要一張憑證、不會被瀏覽器擋 http API。每次部署都重建 `gama-site` 容器（設定檔先用暫存容器 `nginx -t` 檢查，沒過就停）。8000 直連仍保留。
 - 說明彈窗的「串接 API」段（使用者 2026-11-09）：右上角 i 鈕的 `#helpModal` 裡中英各一份 `.help-api`，教同事用 curl 讀、新增、修改、刪除 `bookings`，金鑰直接顯示＋複製鈕；第 6 段「自動提醒自己」說明排程只能跑在內網（2026-11-18 實測：雲端 n8n 回 ENOTFOUND，Claude 桌面版排程任務讀取 200）。
-  只在 `SUPABASE_URL === window.location.origin` 時顯示（`mycalInitHelpApi()`），所以靠上面部署腳本的網址替換：VM 版看得到，GitHub Pages（連雲端）看不到。網址、金鑰、會議室清單（取 `#meetingRoom` 選項）都在網頁上即時帶入，換金鑰或加會議室不用改說明。
+  只在 `SUPABASE_URL === window.location.origin` 時顯示（`mycalInitHelpApi()`），所以靠上面部署腳本的網址替換：VM 版看得到，GitHub Pages（連雲端）看不到。網址、金鑰、會議室清單（取名單裡啟用中的會議室，`mycalRenderHelpRooms()`）都在網頁上即時帶入，換金鑰或加會議室不用改說明。
   範例裡的中文一律走 `<<'EOF'` 標準輸入、網址裡的中文會議室用編碼後寫法：Windows（繁中、代碼頁 950）的 Git Bash 會把參數裡的中文轉成 Big5，PostgREST 回「Empty or invalid json」（2026-11-09 實測）。改範例後要在 VM 上照原文實跑一次。
   **repo 的 `index.html` 仍寫雲端網址，不要為了 VM 改它**：部署時才由腳本替換成地端；GitHub Pages 切換後只做轉址（push main 只會更新那份轉址頁）。
 - supabase-js 由 VM 提供：腳本從 unpkg 下載固定版本、核對 sha256 後放 `~/site/vendor/`。換 `index.html` 的 supabase-js 版本時，要同步改腳本裡的 `SDK_*`（沒改腳本會停下）。節日資料仍從 jsdelivr 載入（失敗有降級）。
@@ -205,7 +206,7 @@ remote 走 SSH host 別名 `SSH-gamawork`（`git remote -v` 2026-09-07 實查）
 - 驗證 UI：`preview_start`（見 `.claude/launch.json`）；不用 Bash 起 server。
 - 本機直接用瀏覽器開網頁會連到雲端備援庫：只看、不送出；要動手試預約用 `npm run try`（假後端，2026-12-22 加）。
 - 全跑：`npm test`（與 `npm run test:unit` 同義，都走 `playwright.unit.config.js`）可安全自動跑、commit 前也可跑——全部走假 Supabase，不碰正式資料庫、不需清理（2026-12-22 加預約流程與假後端測試後 `booking-flow`＋`mock-guard` 共 65 條；2026-10-17 i18n 12 條搬進 `tests/unit/i18n.spec.mjs` 後實跑 91 條全過；之前 unit 79 條，2026-10-11 併入節日功能），入口 `tests/unit/logic.spec.mjs`。專案內已沒有任何會連正式 Supabase 的測試。
-- 本專案的「單一定義處」（假回應要從這裡推導）：`tests/unit/support/mock-supabase.mjs`（`SUPABASE_URL` 從 `index.html` 抽出、`SLOT_CONFLICT_CODES`、`FIXED_NOW_UTC`），新測試的假回應常數從這裡匯入，不手抄。
+- 本專案的「單一定義處」（假回應要從這裡推導）：`tests/unit/support/mock-supabase.mjs`（`SUPABASE_URL` 從 `index.html` 抽出、`SLOT_CONFLICT_CODES`、`FIXED_NOW_UTC`），新測試的假回應常數從這裡匯入，不手抄。名單的假資料在 `tests/unit/support/mock-directory.mjs`，預設內容從 git 歷史裡還有寫死名單的那版 `index.html` 推導；測試要改名單就改 `mock.directory.rows`。
 - 函式內嵌在 7000+ 行的 `index.html` 裡，單元測試不必先抽出函式：用 `page.evaluate` 直接呼叫 `index.html` 的全域函式本體（例：`checkRecurringConflicts`，見 `tests/unit/logic.spec.mjs`）。
 
 ### 本專案約定

@@ -70,7 +70,7 @@ node --test tests/sql/booking-changes.test.mjs        # 只跑一個檔
 |---|---|
 | `bookings.test.mjs` | 防撞約束（23P01、頭尾相接可以）；建新表前後，網頁角色都能新增、修改、刪除預約 |
 | `booking-changes.test.mjs` | `docs/預約異動紀錄.md` 6 條規則、檔頭的查詢與救回範例、重複執行與中途失敗都不留半套 |
-| `member-directory.test.mjs` | 名單三張表的權限與格式、檔頭的加人／停用／換組範例、初始名單還原後跟 `index.html` 逐項相同 |
+| `member-directory.test.mjs` | 名單三張表的權限與格式、檔頭的加人／停用／換組範例、初始名單還原後跟舊版 `index.html`（git 歷史 `b15069b`）逐項相同、產生器沒給舊版會報錯 |
 | `check-tables.test.mjs` | 建表前後的核對查詢；故意弄壞權限時真的會說「不對」 |
 | `backup-scripts.test.mjs` | 備份、還原演練、`CLAUDE.md` 的正式還原步驟，含「還沒建新表」與舊格式備份 |
 
@@ -82,7 +82,7 @@ node --test tests/sql/booking-changes.test.mjs        # 只跑一個檔
 - 需要 Git Bash；裝在別的位置用環境變數 `GIT_BASH` 指定，找不到就跳過備份腳本那幾條。電腦連不到公司網域時，
   Git Bash 偶爾有一次啟動會卡 20 幾秒，整套會從約 25 秒變成約 45 秒，不是測試壞掉。
 - 這裡測不到：兩條連線同時寫入（PGlite 只有一條連線）、API（PostgREST）與 nginx。
-- `index.html` 的名單移進資料表之後，「逐項相同」那條會自動跳過。
+- 「逐項相同」那條與網頁測試的預設名單都從 git 歷史的 `b15069b` 讀舊版 `index.html`，所以要有完整的 git 歷史（shallow clone 會失敗）。
 
 已驗證的變異（2026-12-23，在暫存複本上改壞，各至少一條變紅）：拿掉異動紀錄表／流水號／函式／名單的 `revoke`、拿掉吞錯誤、
 拿掉「內容沒變不記」、拿掉 `security definer`、trigger 不管刪除、關掉 RLS、`members` 整張開放讀、姓名不擋頓號、顏色不檢查結尾、
@@ -177,8 +177,9 @@ npm test          # 同 npm run test:unit
 - Supabase host（從 `index.html` 原始碼抽出來的 `SUPABASE_URL` 取 hostname 比對，不比對
   完整 URL 字串前綴——`SUPABASE_URL` 帶不帶結尾 `/`、換 custom domain 都不影響判斷）：只有
   `GET /rest/v1/bookings`（走記憶體裡的假資料表）跟測試明確呼叫過 `mock.allowInserts(...)`
-  之後的 `POST /rest/v1/bookings` 會被放行，其餘路徑／方法一律 `route.abort()` 並記錄違規；
-  Supabase host 上其他子網域（functions、storage）跟 `/rest/v1/bookings` 以外的路徑一律
+  之後的 `POST /rest/v1/bookings` 會被放行；名單三張表 `members`、`member_teams`、`rooms` 只放行
+  `GET`（`mock-directory.mjs`，讀到網頁不能讀的欄位或 `select *` 也算違規）。其餘路徑／方法一律
+  `route.abort()` 並記錄違規；Supabase host 上其他子網域（functions、storage）與其他路徑一律
   abort。WebSocket 只接進一個最小的假 Phoenix channel 伺服器（`phx_join` → `phx_reply: ok`，
   接住之後連線維持開著，測試需要時呼叫 `mock.realtime.sendChange({ type, record, old_record })`
   模擬一筆 INSERT/UPDATE/DELETE 廣播——這個協定格式是實際跑一次 index.html、攔截 client
@@ -257,6 +258,9 @@ Asia/Taipei），變成誤以為防護還在。
   週期預約部分失敗、409/23P01、雙擊重入鎖：`tests/unit/booking-flow.spec.mjs`。
 - 送出後的結果訊息（被別人訂走、斷線、兩種都有、重抓週表失敗）：同一檔的「MTG-13」區塊，
   範例表在 `docs/預約規則.md`，編號相同。
+- 名單與會議室從資料庫讀（27 條）：`tests/unit/directory.spec.mjs`，編號對應 `docs/名單與會議室.md` 範例 1～11。
+  用 `mock.directory` 改名單內容（`rows`）、讓讀取失敗（`fail()`）或晚到（`hold()`）；
+  `gotoApp()` 預設會等名單讀完，要測「還沒到」時給 `{ waitDirectory: false }`。
 - 假後端自己的撞期判斷：`tests/unit/mock-guard.spec.mjs`。
 - Realtime 背景更新（新增彈窗開著時／詳情彈窗那筆被刪）：`tests/unit/realtime.spec.mjs`。
 - `loadBookings()` 查詢日期上下界（時區邊界）：`tests/unit/data-range.spec.mjs`。

@@ -16,8 +16,10 @@
  * 只等 hidden，但前面補一個真正可靠、不受這個限制影響的訊號：直接等 loadBookings() 真正
  * 發出的那個 GET（用 order= 參數跟 testConnection()／checkRecurringConflicts() 的 GET
  * 區分，見 data-range.spec.mjs 的同一個辨識方式）確實收到回應。
+ *
+ * 另外等名單（同事、會議室）讀完，不然下拉選單可能還沒有會議室可選。要測「名單還沒到」時給 waitDirectory: false。
  */
-export async function gotoApp(page) {
+export async function gotoApp(page, { waitDirectory = true } = {}) {
   const loadBookingsResponse = page.waitForResponse(res => {
     try {
       const u = new URL(res.url());
@@ -39,6 +41,7 @@ export async function gotoApp(page) {
   if (!hasClient) {
     throw new Error('gotoApp() 判定失敗：supabaseClient 是 null，Supabase SDK 可能沒有從假回應正確載入');
   }
+  if (waitDirectory) await page.waitForFunction(() => directoryStatus !== 'loading');
 }
 
 /** 直接設定「我是誰」，略過選人彈窗（多數測試不是在測那個彈窗本身）。 */

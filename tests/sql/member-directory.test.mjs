@@ -2,10 +2,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { createDb, anon, as, book, one, rejects, runFails, headerExample, readSql, REPO } from './support/db.mjs';
 import { runPsql } from './support/psql-lite.mjs';
-import { extractDirectory, buildRows, buildSql, hasHardcodedDirectory } from '../../docs/ideas/vm-migration/scripts/make-directory-data.mjs';
+import { extractDirectory, buildRows, buildSql, hasHardcodedDirectory, readHardcodedHtml } from '../../docs/ideas/vm-migration/scripts/make-directory-data.mjs';
 
 const SQL = 'member-directory.sql';
 const WEB_MEMBER_COLUMNS = 'id, name, aliases, teams, color_group, sort_order, active';
@@ -132,10 +134,10 @@ test('重複執行明確失敗，名單留著；中途失敗整份還原', async
 });
 
 // ── 初始名單 ──────────────────────────────────────────────────────────────
-const html = fs.readFileSync(path.join(REPO, 'index.html'), 'utf8');
-const moved = !hasHardcodedDirectory(html) && 'index.html 已經沒有寫死的名單，搬移完成，不用再比';
+// 來源是 git 歷史裡還有寫死名單的那版 index.html，現在的網頁已經改讀資料表
+const html = readHardcodedHtml();
 
-test('初始名單：匯入後以網頁角色讀出、還原成 index.html 的寫法，逐項相同', { skip: moved }, async t => {
+test('初始名單：匯入後以網頁角色讀出、還原成舊版 index.html 的寫法，逐項相同', async t => {
   const want = extractDirectory(html);
   const db = await createDb(t, [SQL]);
   await runPsql(db, buildSql(buildRows(want)));
@@ -175,4 +177,23 @@ test('初始名單：重複匯入會停，不會變兩份；姓名有單引號�
   await runPsql(db, sql);
   await runFails(db, sql, /已經有資料，不重複匯入/);
   assert.deepEqual((await db.query('select name, aliases from public.members')).rows, [{ name: "O'Neil", aliases: ["it's"] }]);
+});
+
+test('初始名單產生器：沒給舊版就清楚報錯、不產生檔案；用 --html 指到舊版可以產生', t => {
+  assert.equal(hasHardcodedDirectory(fs.readFileSync(path.join(REPO, 'index.html'), 'utf8')), false, '現在的網頁沒有寫死的名單');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gmr-directory-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const out = path.join(dir, 'data.sql');
+  const old = path.join(dir, 'old.html');
+  const make = (...args) => spawnSync(process.execPath, [path.join(REPO, 'docs/ideas/vm-migration/scripts/make-directory-data.mjs'), '--out', out, ...args], { encoding: 'utf8' });
+
+  const refused = make();
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /沒有寫死的名單[\s\S]*git show b15069b:index\.html[\s\S]*--html/);
+  assert.equal(fs.existsSync(out), false);
+
+  fs.writeFileSync(old, html);
+  const made = make('--html', old);
+  assert.equal(made.status, 0, made.stderr);
+  assert.equal(fs.readFileSync(out, 'utf8'), buildSql(buildRows(extractDirectory(html))));
 });

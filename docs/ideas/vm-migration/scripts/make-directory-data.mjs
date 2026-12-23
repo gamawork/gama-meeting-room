@@ -1,15 +1,15 @@
-// 從 index.html 寫死的名單產生「初始名單」SQL（MTG-18，W-1223-db-tables），匯入 member-directory.sql 建的三張表。
+// 從舊版 index.html 寫死的名單產生「初始名單」SQL（MTG-18，W-1223-db-tables），匯入 member-directory.sql 建的三張表。
 // 產出含真人姓名，不進 repo：預設寫到 docs/ideas/vm-migration/private/（已 gitignore），寫到 repo 內沒被忽略的位置會停。
 // 信箱一律不寫（email_account 留空）。
 //
-// 1. 產生：node docs/ideas/vm-migration/scripts/make-directory-data.mjs [--html 檔案] [--out 檔案]
-//    index.html 已經改成讀資料表之後，寫死的名單就不在了，要從舊版拿：
-//    git show b15069b:index.html > 某個暫存檔.html，再用 --html 指過去。
+// 1. 產生（現在的 index.html 已經改讀資料表、沒有寫死的名單，要用 --html 指到舊版）：
+//    git show b15069b:index.html > 某個暫存檔.html
+//    node docs/ideas/vm-migration/scripts/make-directory-data.mjs --html 某個暫存檔.html [--out 檔案]
 // 2. 匯入（先跑過 member-directory.sql；本機 repo 根目錄、Git Bash）：
 //    ssh -i ~/.ssh/id_ed25519_gama_vm gama@10.10.2.96 'docker exec -i supabase-db psql -U postgres -X -v ON_ERROR_STOP=1' \
 //      < docs/ideas/vm-migration/private/directory-data.sql
 //    三張表只要有一張不是空的就停，不會重複匯入。
-// 產生的資料還原後跟 index.html 逐項相同，由 tests/sql/member-directory.test.mjs 比對。
+// 產生的資料還原後跟舊版 index.html 逐項相同，由 tests/sql/member-directory.test.mjs 比對。
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -19,13 +19,20 @@ import { fileURLToPath } from 'node:url';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const DEFAULT_OUT = path.join(REPO, 'docs/ideas/vm-migration/private/directory-data.sql');
 
+// 最後幾版還有寫死名單的 index.html 之一（名單內容都相同）。測試與假後端的預設名單也從這版推導，不手抄姓名
+export const HARDCODED_COMMIT = 'b15069b';
+export function readHardcodedHtml() {
+  try { return execFileSync('git', ['show', `${HARDCODED_COMMIT}:index.html`], { cwd: REPO, encoding: 'utf8', maxBuffer: 1 << 26 }); }
+  catch (e) { throw new Error(`讀不到舊版 index.html（git show ${HARDCODED_COMMIT}:index.html），需要完整的 git 歷史：${e.message}`); }
+}
+
 // index.html 沒有這兩個舊代號的顏色，現在畫面用灰色；照灰色建，舊預約的樣子才不會變
 const RETIRED_ROOM_COLORS = { bar: '#cccccc', soft: '#eeeeee', text: '#333333' };
 
 // 取出 `const 名稱 = 字面值;` 的值。只接受純資料：放進空的環境執行，用到別的變數就會出錯
 function readConst(html, name) {
   const found = [...html.matchAll(new RegExp(`^([ \\t]*)const ${name} = ([\\[{])`, 'gm'))];
-  if (found.length !== 1) throw new Error(`index.html 裡「const ${name} =」有 ${found.length} 處，應該剛好 1 處（名單已移出程式的話，見檔頭用舊版產生）`);
+  if (found.length !== 1) throw new Error(`index.html 裡「const ${name} =」有 ${found.length} 處，應該剛好 1 處`);
   const start = found[0].index + found[0][0].length - 1;
   const close = found[0][2] === '[' ? ']' : '}';
   const end = html.slice(start).match(new RegExp(`\\r?\\n[ \\t]*\\${close};`));   // 第一個自成一行的結尾
@@ -120,7 +127,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     const out = arg('--out') ?? DEFAULT_OUT;
     assertPrivatePath(out);
-    const rows = buildRows(extractDirectory(fs.readFileSync(arg('--html') ?? path.join(REPO, 'index.html'), 'utf8')));
+    const source = arg('--html') ?? path.join(REPO, 'index.html');
+    const html = fs.readFileSync(source, 'utf8');
+    if (!hasHardcodedDirectory(html)) {
+      throw new Error(`停止：${source} 裡沒有寫死的名單（已經改讀資料表），沒有產生任何檔案。請用 --html 指到舊版：\n`
+        + `  git show ${HARDCODED_COMMIT}:index.html > 某個暫存檔.html\n`
+        + '  node docs/ideas/vm-migration/scripts/make-directory-data.mjs --html 某個暫存檔.html');
+    }
+    const rows = buildRows(extractDirectory(html));
     fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.writeFileSync(out, buildSql(rows));
     console.log(`已產生 ${out}`);
