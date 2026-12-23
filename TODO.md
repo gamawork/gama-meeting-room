@@ -163,16 +163,16 @@ UI 參考 [docs/ideas/scale-zoom-views/](docs/ideas/scale-zoom-views/README.md) 
 - 未修：L——部分訂成又斷線時，那行只寫「部分日期預約失敗」，沒說是連線問題（`index.html` 的 `detail.failedDates`）
 - [ ] 7 部署到 VM（跟其他項同一次，動手前問使用者）
 
-### W-1223-auto-refresh：週表自動更新（MTG-04，2026-12-23 開；L1 新功能；規則 `docs/週表更新規則.md`）
+### W-1223-auto-refresh：週表自動更新（MTG-04，2026-12-23 開；事後升 L2，使用者 2026-12-23；規則 `docs/週表更新規則.md`）
 
 **目標**：同事把週表開著不動，也能在約 1 分鐘內看到別人剛訂的，跟自己有關的會跳通知。
 
 - [x] 1 範例表 14 列全過——`tests/unit/auto-refresh.spec.mjs:107-481`
 - [x] 2 說明視窗與介紹頁的說法改成「約 1 分鐘內」——通知示範片片尾仍寫「Know the moment your meeting changes.」，沒改
-- [ ] 3 審查 1 輪；截圖 1 張
+- [ ] 3 L2 驗收（acceptance-tester，opus）、修正、再審完成；截圖
 - [ ] 4 部署前在 VM 查 `PGRST_DB_MAX_ROWS` 與查詢範圍內的筆數：筆數接近上限時，尾端會被截掉，週表少資料、還會誤報取消
 - [ ] 5 部署到 VM 後用正式站唯讀確認有定時重抓
-- 審查：code-reviewer（sonnet）1 輪，H0／M0／L0；回報「應為 L2」——沒改到觸發函式本體，但 `submitBooking()` 呼叫的 `checkAndSaveBookings()`、修改預約呼叫的 `loadBookings()` 有改。升不升由使用者決定，決定前不 push
+- 審查：code-reviewer（sonnet）1 輪，H0／M0／L0；回報「應為 L2」——沒改到觸發函式本體，但 `submitBooking()` 呼叫的 `checkAndSaveBookings()`、修改預約呼叫的 `loadBookings()` 有改。使用者 2026-12-23 決定升 L2，只補驗收與再審，完成前不 push
 - 補驗（主對話，2026-12-23）：送出 97 個情境全過；修改、刪除、新增 30 組跟 MTG-04 之前結果相同；手機 375 寬拖到一半遇到重抓，捲動位置不變。其中「週期會議只改單次」第一次跑時按了沒進入編輯，之後新版重跑 16 次、舊版 10 次都沒再出現，那段程式 MTG-04 沒改到，原因沒查出來
 - 沒驗：真手機；分頁放背景超過 5 分鐘時瀏覽器會不會把間隔拉長
 
