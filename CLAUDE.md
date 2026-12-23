@@ -116,7 +116,7 @@ alter publication supabase_realtime add table public.bookings;
   - 一定要寫 `-t bookings`：不寫就會連名單與異動紀錄一起倒，跟現有的重複而失敗。名單壞掉時同樣做法，三處 `bookings` 換成名單的表（三張都要列）。單獨還原 `booking_changes` 要連 `-t booking_changes_id_seq` 一起，否則流水號會撞，之後的異動記不進去也不會報錯。
   - 整台重來（新的地端庫）：依序跑 `rebuild-schema.sql`、`booking-changes.sql`、`member-directory.sql` 建結構，再 `pg_restore -U postgres -d postgres --data-only --single-transaction --exit-on-error` 倒整份資料（不要再跑初始名單），最後用 `check-tables.sql` 確認「判定」全部 OK。結構不要從 dump 還原：地端會把新建的表全開給網頁金鑰，dump 不會收回，信箱帳號會外洩。
 - VM `~/ops/` 放的是 repo `docs/ideas/vm-migration/scripts/` 的複本（`backup-db.sh`、`restore-drill.sh` 與它們讀的 `verify-data.sql`，三個檔要一起換）；改了 repo 版要另外複製到 VM，排程才會用到新版。
-- 已知缺口：備份只在 VM 本機，VM 整台壞掉會一起沒有；IT 給公司內存放位置後再加一份複製（見 `TODO.md`「待決」）。
+- 已知缺口：備份只在 VM 本機，VM 整台壞掉會一起沒有；第二份放公司電腦（D-8），複製程式 `docs/ideas/vm-migration/scripts/pull-backup.py` 已寫好、還沒在內網實跑與掛排程（`TODO.md` W-1223-offsite-backup）。
 
 ### 時段防撞（三層，缺一層就會再出現重複預約）
 

@@ -1,13 +1,14 @@
 # TODO — Gama Meeting Room
 
-## 下一步入口：會議室掃描批次（分支 main｜2026-12-23）
-**狀態**：進行中
+## 下一步入口：會議室掃描批次（分支 main｜2026-12-24）
+**狀態**：待使用者決定：push、正式資料庫建表、換備份腳本、部署
 **目標**：做完使用者選「做」的 MTG-03、04、06、10、13、18（MTG-11 延後，等 IT 回寄信方式）
-**已完成**：裁定 D-5～D-9、四個工作項與規格
-**審查輪數**：W-1222 第 2 批未經再審，併入 W-1223-skip-conflict 一起審
-**下一步**：照 W-1223-skip-conflict → auto-refresh → db-tables → offsite-backup；push、建表、部署排最後一次問；要在公司內網才做得了
+**已完成**：六項程式都在本機 main，審查與驗收做完；另修既有安全漏洞（會議名稱拼進點擊指令）。全跑 306 過、2 條開頁逾時（單獨重跑 3 次都過）、1 略過；`test:sql` 49 過
+**審查輪數**：skip-conflict 1 輪、auto-refresh 2 輪、db-tables 1 輪；未修清單在各工作項
+**下一步**：使用者同意後，在公司內網照順序：W-1223-db-tables 第 7 條 → W-1223-auto-refresh 第 4、5 條 → W-1223-offsite-backup 第 2 條；真手機試返回鍵與填表
 **裁定**：決策紀錄 D-5～D-9
-**關鍵位置**：`index.html` 的 `checkAndSaveBookings()`、`loadBookings()`；第 2 波規格 `~/.claude/想法文件/跨模組盤點/2026-12-22-第2波規格-會議室.html`
+**關鍵位置**：`docs/ideas/vm-migration/scripts/`（兩份建表 SQL、`check-tables.sql`、`deploy-site.sh`、`pull-backup.py`）；初始名單在 `private/`（不進版控）
+**已排除**：不 push 只部署：部署腳本以 push 過的版本為準時會不一致，先 push
 
 ## 下一步入口：我的行事曆收尾（分支 main｜2026-10-11）
 
@@ -169,8 +170,8 @@ UI 參考 [docs/ideas/scale-zoom-views/](docs/ideas/scale-zoom-views/README.md) 
 
 - [x] 1 範例表 14 列全過——`tests/unit/auto-refresh.spec.mjs:107-481`
 - [x] 2 說明視窗與介紹頁的說法改成「約 1 分鐘內」——通知示範片片尾仍寫「Know the moment your meeting changes.」，沒改
-- [ ] 3 L2 驗收（acceptance-tester，opus）、修正、再審完成；截圖
-- [ ] 4 部署前在 VM 查 `PGRST_DB_MAX_ROWS` 與查詢範圍內的筆數：筆數接近上限時，尾端會被截掉，週表少資料、還會誤報取消
+- [x] 3 L2 驗收（acceptance-tester，opus）、修正、再審完成；截圖——第 2 輪再審（code-reviewer，opus，2026-12-24）H0／M0／L0
+- [ ] 4 部署前在正式網址確認：查詢回應帶 `Content-Range` 總筆數、網頁讀得到；順便記下 `PGRST_DB_MAX_ROWS` 與範圍內筆數。讀不到總筆數時，超過上限的部分會少顯示（不會再誤報取消）
 - [ ] 5 部署到 VM 後用正式站唯讀確認有定時重抓
 - 審查：code-reviewer（sonnet）1 輪，H0／M0／L0；回報「應為 L2」——沒改到觸發函式本體，但 `submitBooking()` 呼叫的 `checkAndSaveBookings()`、修改預約呼叫的 `loadBookings()` 有改。使用者 2026-12-23 決定升 L2，只補驗收與再審，完成前不 push
 - 補驗（主對話，2026-12-23）：送出 97 個情境全過；修改、刪除、新增 30 組跟 MTG-04 之前結果相同；手機 375 寬拖到一半遇到重抓，捲動位置不變。其中「週期會議只改單次」第一次跑時按了沒進入編輯，之後新版重跑 16 次、舊版 10 次都沒再出現，那段程式 MTG-04 沒改到，原因沒查出來
@@ -192,6 +193,7 @@ UI 參考 [docs/ideas/scale-zoom-views/](docs/ideas/scale-zoom-views/README.md) 
   - 即時連線比重抓晚到時會重複通知（正式站的即時連線目前被擋，遇不到）
   - 刪除時斷線、其實沒刪到，之後別人刪同一筆不通知
   - 桌機或手機捲到下面看週表時，上方多出會議會把正在看的那列往下推
+- 量測：推薦 L1→核准 L1→事後升 L2｜實作 34 分、修正 89 分（約一半在重跑整套測試）｜驗證 54 分｜finding 7／改變行為 6｜抓到來源：審查 5／瀏覽器 2
 
 ### W-1223-db-tables：異動紀錄與名單資料表（MTG-10、MTG-18，2026-12-23 開；L1 新功能＋SQL 實跑＋名單比對；規則 `docs/預約異動紀錄.md`、`docs/名單與會議室.md`）
 
@@ -201,7 +203,7 @@ UI 參考 [docs/ideas/scale-zoom-views/](docs/ideas/scale-zoom-views/README.md) 
 - [x] 2 異動紀錄 6 條規則有 SQL 測試，含「記錄失敗不擋人」——`tests/sql/booking-changes.test.mjs`；拿掉 revoke、拿掉吞錯誤都會變紅
 - [x] 3 名單範例表全過；網頁角色讀不到信箱、不能寫——`tests/unit/directory.spec.mjs:38-360`（第 1～11 列）、`tests/sql/member-directory.test.mjs`（第 12、13 列）；審查時 `test:sql` 49/49
 - [x] 4 搬移前後名單、別名、分組、會議室逐項比對差異 0（BD 組展開順序除外）——557 項比對 556 項相同
-- [ ] 5 每日備份與還原演練含新表
+- [ ] 5 每日備份與還原演練含新表——腳本與本機測試完成（`tests/sql/backup-scripts.test.mjs`），真的 pg_dump 要上 VM 才驗得到，併第 7 條
 - [x] 6 審查 1 輪；截圖（選與會者、日檢視、第一次開且名單讀取失敗）——code-reviewer（sonnet），這次改動 H0／M0／L0；另有既有 H 一條已修：週表把會議名稱直接拼進點擊指令，名稱含程式碼時同事打開那一週就會執行、含單引號時點不開詳情。改成只傳預約編號，`tests/unit/html-escape.spec.mjs`（舊版 4 條全紅）。正式站在部署前仍有這個漏洞
 - [ ] 7 正式資料庫建表、換備份程式、部署（SQL 給使用者看過、動手前問）。順序：先換 `~/ops/` 三支腳本並手動跑一次備份與演練（第一次驗到真的 pg_dump）→ `check-tables.sql` → `booking-changes.sql` → `member-directory.sql` 與初始名單 → 再備份演練 → 部署網頁
 - 上線時一起問：雲端備援庫沒有這三張表的話，切回雲端時沒存過名單的瀏覽器不能訂（雲端由使用者執行 SQL，要先確認有沒有建）
@@ -211,7 +213,7 @@ UI 參考 [docs/ideas/scale-zoom-views/](docs/ideas/scale-zoom-views/README.md) 
 
 **目標**：VM 整台壞掉時，預約資料還有一份在別台機器。
 
-- [ ] 1 複製程式：抓 VM 最新一份、核對檔案、失敗不刪舊的；連不到內網不報錯，太久沒成功才通知
+- [x] 1 複製程式：抓 VM 最新一份、核對檔案、失敗不刪舊的；連不到內網不報錯，太久沒成功才通知——`docs/ideas/vm-migration/scripts/pull-backup.py`；假資料 11 種情況都對；不在內網時實跑只記「下次再試」
 - [ ] 2 在內網手動實跑一次成功，再掛每日排程
 
 ## 構想（未決）
