@@ -94,10 +94,11 @@ def unpack(raw, sums):
 
 def lock_down(path):
     """只留本人、SYSTEM、Administrators；用 SID，不在公司網域時帳號名稱解不開。"""
-    who = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True, check=True,
+    system32 = os.path.join(os.environ["SystemRoot"], "System32")   # 寫全路徑：Git Bash 裡有另一支 whoami
+    who = subprocess.run([os.path.join(system32, "whoami.exe"), "/user", "/fo", "csv", "/nh"], capture_output=True, check=True,
                          creationflags=subprocess.CREATE_NO_WINDOW).stdout
     sid = re.search(rb"S-1-[\d-]+", who)[0].decode()
-    subprocess.run(["icacls", path, "/inheritance:r", "/grant:r", f"*{sid}:(OI)(CI)F",
+    subprocess.run([os.path.join(system32, "icacls.exe"), path, "/inheritance:r", "/grant:r", f"*{sid}:(OI)(CI)F",
                     "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F"],
                    capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
 
@@ -152,7 +153,11 @@ def main():
     print(f"[{now:%Y-%m-%d %H:%M}] ", end="")
     if not os.path.isdir(a.dest):
         os.makedirs(a.dest)
-        lock_down(a.dest)
+        try:
+            lock_down(a.dest)
+        except Exception:
+            os.rmdir(a.dest)   # 留著的話，下次會當成已經設好權限
+            raise
     have = saved(a.dest)
     if have and when(have[-1]).date() == now.date() and not a.force:
         print(f"今天那份已經有了：{have[-1]}")
