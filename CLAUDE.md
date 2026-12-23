@@ -103,7 +103,8 @@ alter publication supabase_realtime add table public.bookings;
 
 ### 時段防撞（三層，缺一層就會再出現重複預約）
 
-1. 前端送出前的 `checkRecurringConflicts(...)` 衝突檢查。
+1. 前端送出前的 `checkRecurringConflicts(...)` 衝突檢查。單次撞到或每一天都撞到就不寫；週期預約只撞到部分日期時先跳確認框，
+   使用者按「跳過」才寫其餘日期，沒按之前一筆都不寫（D-5；規則見 `docs/預約規則.md` 第 11～20 條）。
 2. `submitBooking(...)` 開頭的 `isSubmitting` 重入鎖，擋同一分頁雙擊。
    衝突檢查到寫入之間有一次 DB 來回的空窗，沒有這道鎖，雙擊會寫入兩筆相同預約。
 3. 資料庫 `bookings_no_overlap` EXCLUDE 約束，擋跨分頁／跨使用者的競態。

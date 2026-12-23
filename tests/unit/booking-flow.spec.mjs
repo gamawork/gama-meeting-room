@@ -235,7 +235,7 @@ test.describe('第 1 層防撞：假表裡先放一筆衝突的預約，POST 不
     expect(mock.insertCalls).toHaveLength(0);
   });
 
-  test('(b) 日曆彈窗週期預約：只有第 2 次撞到既有會議，整批不該有任何 POST（抓 M12：只檢查第一個日期）', async ({ page, mock }) => {
+  test('(b) 日曆彈窗週期預約：只有第 2 次撞到既有會議 → 出現確認框，按「回去改」後沒有任何 POST（抓 M12：只檢查第一個日期）', async ({ page, mock }) => {
     // 衝突刻意放在第 2 次（10/14），第 1 次（10/07）本地沒有衝突，所以 mycalValidate() 會放行、
     // 真的送到 mycalSubmitBooking → checkAndSaveBookings → checkRecurringConflicts(['2026-10-07','2026-10-14'],...)。
     // M12（只拿 datesToBook.slice(0,1) 做檢查）會漏掉 10/14 這筆，讓兩次都寫進去。
@@ -253,6 +253,10 @@ test.describe('第 1 層防撞：假表裡先放一筆衝突的預約，POST 不
     // teardown 判定失敗——不必再靠讀取 insertCalls 的時機來判斷有沒有寫入。
 
     await submitMycalBooking(page);
+    // D-5（2026-12-23）：撞到部分日期改成先問要不要跳過，沒按「跳過」前一筆都不寫（docs/預約規則.md 第 11、12 條）
+    await expect(page.locator('#skipConflictModal')).toBeVisible();
+    await expect(page.locator('#skipConflictList')).toContainText('2026-10-14');
+    await page.click('#skipConflictBack');
 
     // R2-2（原本的踩坑）：先前在這裡用「等 UI 訊號 settle 再讀 insertCalls」，但 #bookingModal
     // 可見／#mycalFreeHint 變 mycal-bad 這兩個訊號在「衝突提示剛顯示」的當下就已經成立，
@@ -264,9 +268,8 @@ test.describe('第 1 層防撞：假表裡先放一筆衝突的預約，POST 不
     // 不管零延遲還是加了延遲都一樣可靠。
     await page.waitForFunction(() => isSubmitting === false);
 
+    await expect(page.locator('#skipConflictModal')).toBeHidden();
     await expect(page.locator('#mycalBookingModal')).toBeVisible();
-    await expect(page.locator('#mycalFreeHint')).toHaveClass(/mycal-bad/);
-    await expect(page.locator('#mycalFreeHint')).toContainText('2026-10-14');
     expect(mock.insertCalls).toHaveLength(0);
   });
 
@@ -600,10 +603,11 @@ test.describe('MTG-13：送出後的結果訊息（範例表見 docs/預約規�
   const submitFrom = (page, from) => (from === '側欄' ? submitSidebar(page) : submitMycalBooking(page));
   const hintOf = page => page.locator('#mycalFreeHint');
 
-  for (const { from, weeks, when, taken, day } of [
+  // cancelSkip：撞到部分日期會先跳確認框（D-5），這筆按「回去改」；之後直接回到表單，沒有結果視窗可關
+  for (const { from, weeks, when, taken, day, cancelSkip } of [
     { from: '側欄', weeks: 1, when: '寫入時被搶', taken: [D1], day: '10/14' },
     { from: '側欄', weeks: 4, when: '寫入時第 2、3 天被搶', taken: [D2, D3], day: '10/21' },
-    { from: '側欄', weeks: 4, when: '送出前就查到第 2、3 天撞期', taken: [D3, D2], day: '10/21' },
+    { from: '側欄', weeks: 4, when: '送出前就查到第 2、3 天撞期', taken: [D3, D2], day: '10/21', cancelSkip: true },
     { from: '行事曆視窗', weeks: 1, when: '寫入時被搶', taken: [D1], day: '10/14' },
   ]) {
     test(`第 13 列（${from}、訂 ${weeks} 天）：週表停在本週、${when} → 關掉訊息後週表在 ${day} 那週，看得到對方那筆`, async ({ page, mock }) => {
@@ -613,9 +617,17 @@ test.describe('MTG-13：送出後的結果訊息（範例表見 docs/預約規�
       if (when.startsWith('送出前')) mock.table.insert(taken.map(othersRow)); // 不 allowInserts()：這條不該有任何寫入
       else othersTakeBeforeWrite(mock, taken);
       await submitFrom(page, from);
+      if (cancelSkip) await page.click('#skipConflictBack');
       await settled(page);
 
-      if (from === '側欄') {
+      if (cancelSkip) {
+        expect(await modals(page)).toEqual([]);
+        await expect(page.locator('#bookingModal')).toBeHidden();
+        await expect(page.locator('#skipConflictModal')).toBeHidden();
+        await expectFormKept(page);
+        await expect(page.locator('#recurringWeeks')).toHaveValue(String(weeks));
+        expect(mock.table.rows.filter(r => r.title === '我的會議')).toEqual([]);
+      } else if (from === '側欄') {
         await closeAndReadTable(page);
       } else {
         await page.keyboard.press('Escape');
