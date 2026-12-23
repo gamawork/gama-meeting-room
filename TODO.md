@@ -167,10 +167,11 @@ UI 參考 [docs/ideas/scale-zoom-views/](docs/ideas/scale-zoom-views/README.md) 
 
 **目標**：同事把週表開著不動，也能在約 1 分鐘內看到別人剛訂的，跟自己有關的會跳通知。
 
-- [ ] 1 範例表 14 列全過
-- [ ] 2 說明視窗與介紹頁的說法改成「約 1 分鐘內」
+- [x] 1 範例表 14 列全過——`tests/unit/auto-refresh.spec.mjs:107-481`
+- [x] 2 說明視窗與介紹頁的說法改成「約 1 分鐘內」——通知示範片片尾仍寫「Know the moment your meeting changes.」，沒改
 - [ ] 3 審查 1 輪；截圖 1 張
-- [ ] 4 部署到 VM 後用正式站唯讀確認有定時重抓
+- [ ] 4 部署前在 VM 查 `PGRST_DB_MAX_ROWS` 與查詢範圍內的筆數：筆數接近上限時，尾端會被截掉，週表少資料、還會誤報取消
+- [ ] 5 部署到 VM 後用正式站唯讀確認有定時重抓
 
 ### W-1223-db-tables：異動紀錄與名單資料表（MTG-10、MTG-18，2026-12-23 開；L1 新功能＋SQL 實跑＋名單比對；規則 `docs/預約異動紀錄.md`、`docs/名單與會議室.md`）
 
