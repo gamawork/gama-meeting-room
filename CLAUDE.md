@@ -85,8 +85,8 @@ alter publication supabase_realtime add table public.bookings;
 ```
 
 - UPDATE／DELETE 的 payload.old 預設只有 id（沒設 REPLICA IDENTITY FULL），前端改前資料一律從本機 `bookings` 陣列取。
-- 這個專案的 Supabase 不在本機 CLI 登入的個人帳號底下，Claude 無法直接下 DDL；資料庫設定一律由使用者在後台執行。
-- 地端庫（VM）要不要改由 Claude 下 DDL（Claude 有 VM 金鑰、可 `docker exec`）：待使用者決定；決定前照上一條，由使用者執行。
+- 雲端 Supabase 不在本機 CLI 登入的個人帳號底下，Claude 無法直接下 DDL；雲端的資料庫設定由使用者在後台執行。
+- 地端庫（VM）的建表由 Claude 執行（D-6，使用者 2026-12-23）：只限新增；SQL 先給使用者看過、先跑一次備份、執行後核對。改或刪既有欄位與資料仍要另外問。
 
 ### 地端自架 Supabase 與每日備份（VM，2026-11-09 起試跑；W-1106-vm-migration）
 
