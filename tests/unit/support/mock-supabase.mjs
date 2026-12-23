@@ -18,6 +18,7 @@ import { test as base, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createDirectoryMock } from './mock-directory.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../..');
@@ -298,6 +299,8 @@ export function createSupabaseMock(initialRows = []) {
   const insertCalls = []; // 每次 POST 的原始 body（陣列，通常只有一筆）
   const requestLog = []; // 依時間順序記錄每次放行的請求，方便斷言先後順序（例如衝突檢查的 GET 要在 POST 之前）
   const realtime = createRealtimeServer();
+  // 名單三張表（同事、分組、會議室），內容與失敗由 mock.directory 控制
+  const directory = createDirectoryMock({ violations, playFault, query: (rows, url) => new FakeBookingsTable(rows).query(url) });
   let insertHandler = null;
   let updateHandler = null;
   let deleteHandler = null;
@@ -391,6 +394,7 @@ export function createSupabaseMock(initialRows = []) {
       }
 
       // ---- 以下都是 Supabase host 底下的請求 ----
+      if (await directory.handle(route, url)) return;
       if (url.pathname !== '/rest/v1/bookings') {
         violations.push(`未預期的路徑：${request.method()} ${url.pathname}${url.search}`);
         return route.abort();
@@ -494,6 +498,7 @@ export function createSupabaseMock(initialRows = []) {
     insertCalls,
     requestLog,
     realtime,
+    directory,
     attach,
     /** 測試開頭（goto 之前）灌初始資料，取代 constructor 傳的 initialRows。 */
     seed(rows) {

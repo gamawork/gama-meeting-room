@@ -6,7 +6,6 @@
 // 已對照 CLAUDE.md 的半開區間 [) 語意與 calculateRelativeWeeklyDate 的月底退回邏輯確認合理。
 import { test, expect } from './support/mock-supabase.mjs';
 import { gotoApp } from './support/app.mjs';
-import { readFileSync } from 'node:fs';
 
 test.describe('checkRecurringConflicts（時段防撞第 1 層，半開區間 [)）', () => {
   const rows = [
@@ -154,18 +153,15 @@ test.describe('mycalIsMine（我的行事曆「我的會議」判斷）', () => 
 });
 
 test.describe('人員名單', () => {
-  test('Mei 不再出現在個人或群組的可選名單', () => {
-    const source = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
-    const directorySource = source.match(/const attendeeGroups = (\[[\s\S]*?\]);\s*const attendeeDirectory/);
-    const teamsSource = source.match(/const ATTENDEE_TEAMS = (\[[\s\S]*?\]);\s*\/\/ 成員被改名或刪除/);
-
-    expect(directorySource).not.toBeNull();
-    expect(teamsSource).not.toBeNull();
-
-    const attendeeGroups = Function(`return ${directorySource[1]}`)();
-    const attendeeTeams = Function(`return ${teamsSource[1]}`)();
-
-    expect(attendeeGroups.flat()).not.toContain('Mei');
-    expect(attendeeTeams.flatMap(team => team.members)).not.toContain('Mei');
+  test('停用的人不出現在個人或群組的可選名單', async ({ page, mock }) => {
+    mock.directory.rows.members.push({ name: 'Mei', aliases: ['美美'], teams: ['BD'], color_group: 1, sort_order: 1005, active: false });
+    await gotoApp(page);
+    const lists = await page.evaluate(() => ({
+      attendees: attendeeDirectory, organizers: organizerDirectory, teamMembers: ATTENDEE_TEAMS.flatMap(team => team.members),
+      byAlias: resolveMemberName('美美'),
+    }));
+    expect(lists.attendees).toContain('Ray');
+    for (const list of [lists.attendees, lists.organizers, lists.teamMembers]) expect(list).not.toContain('Mei');
+    expect(lists.byAlias, '別名也不會帶出停用的人').toBe('美美');
   });
 });
