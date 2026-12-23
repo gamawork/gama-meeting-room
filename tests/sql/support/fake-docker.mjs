@@ -162,7 +162,7 @@ export async function startFakeDocker(t, postgres) {
   state.bash = (command, ...args) => new Promise((done, fail) => {
     const child = spawn(BASH, ['-c', `export PATH="$(cd "$FAKE_BIN" && pwd):$PATH" HOME="$(cd "$FAKE_HOME" && pwd)"; ${command}`, 'bash', ...args], {
       stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: 40_000,
+      timeout: 120_000, // 平常約 10 秒；同時跑別的測試時會慢好幾倍，太短會把跑到一半的腳本中斷成失敗
       env: { ...process.env, FAKE_BIN: path.join(dir, 'bin'), FAKE_HOME: path.join(dir, 'home'), FAKE_NODE: process.execPath, FAKE_CLIENT: CLIENT, FAKE_PORT: String(server.address().port) },
     });
     let out = '', err = '';
