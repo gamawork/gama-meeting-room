@@ -212,8 +212,10 @@ npm test          # 同 npm run test:unit
 | 要演什麼 | 怎麼寫 |
 |---|---|
 | 某一筆寫入被擋／伺服器錯誤／斷線／不回應 | `mock.allowInserts(([row]) => ({ conflict: '23P01' }))`、`{ serverError: true }`、`{ offline: true }`、`{ hang: true }`；等 15 秒逾時的測試用 booking-flow.spec.mjs 的 `shortenRequestTimeout()` 縮短，不真的等 |
-| 寫進去了，但回應在路上斷掉 | `mock.allowInserts(() => ({ lost: true }))`：資料真的寫進假表，前端看到的跟斷線一樣 |
-| 某一種讀取失敗或一直不回應 | `mock.failReads(kind => kind === 'load' && { offline: true })`；`kind` 有 `check`（送出前查空檔）、`verify`（送出後斷線，查有沒有寫進去）、`load`（`loadBookings()`）、`other`；不回應用 `{ hang: true }`、空清單用 `{ empty: true }` |
+| 寫進去了，但回應在路上斷掉 | `mock.allowInserts(() => ({ lost: true }))`：資料真的寫進假表，前端看到的跟斷線一樣；`allowUpdates()`、`allowDeletes()` 也能用 |
+| 整串修改、刪除裡只有某一場失敗 | `mock.allowUpdates(ids => ids[0] === '501' ? { offline: true } : undefined)`：`ids` 是這次請求的編號（字串陣列），`allowDeletes()` 同樣拿得到 |
+| 要改的那場剛被別人刪掉 | 在 `allowUpdates()` 的函式裡先從 `mock.table.rows` 拿掉那筆，再照常回應（改到 0 列，回 200 與空清單） |
+| 某一種讀取失敗或一直不回應 | `mock.failReads(kind => kind === 'load' && { offline: true })`；`kind` 有 `check`（送出前查空檔）、`verify`（送出後斷線，查有沒有寫進去）、`load`（`loadBookings()`）、`byId`（用編號查，修改、刪除斷線後的查詢也是）、`other`；不回應用 `{ hang: true }`、空清單用 `{ empty: true }` |
 | 請求先扣住、之後才回應（讀取給的是送出當下的資料） | `{ wait: promise }`，讀取、新增、`allowUpdates()`、`allowDeletes()` 都能用 |
 | 第二位同事 | 測試參數多拿一個 `peerPage`，跟 `page` 共用同一份假資料與同一套攔截 |
 | 兩邊都查到空檔才同時送出 | `mock.holdInsertsUntilChecked(2)` |

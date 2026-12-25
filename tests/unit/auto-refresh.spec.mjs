@@ -778,6 +778,8 @@ test.describe('規則 14：「自己改的」看內容，不看時間', () => {
   for (const kind of ['修改', '刪除']) {
     test(`我${kind} A 時斷線、其實寫進去了，抓不到資料 3 分鐘後才看到 → 0 則`, async ({ page, mock }) => {
       const app = await open(page, mock);
+      const offline = kind => ['byId', 'load'].includes(kind) && { offline: true }; // 送出後查有沒有寫進去也查不到
+      mock.failReads(offline);
       if (kind === '修改') {
         mock.allowUpdates(() => { setRow(mock, 1, { room: '301' }); return { offline: true }; });
         await page.evaluate(() => editBooking(1));
@@ -790,7 +792,6 @@ test.describe('規則 14：「自己改的」看內容，不看時間', () => {
       }
       await expect(page.locator('#bookingModal')).toBeVisible();
       await idle(page);
-      mock.failReads(kind => kind === 'load' && { offline: true });
       for (let i = 0; i < 3; i++) await nextRound(page, app);
       mock.failReads(null);
       await nextRound(page, app);

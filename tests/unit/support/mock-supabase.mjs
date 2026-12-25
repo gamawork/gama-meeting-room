@@ -489,13 +489,16 @@ export function createSupabaseMock(initialRows = []) {
         return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(inserted) });
       }
       const writeHandler = method === 'PATCH' ? updateHandler : method === 'DELETE' ? deleteHandler : null;
+      let verdict;
       if (writeHandler) {
         // 沒帶 id 篩選的 PATCH／DELETE 會動到整張表，照樣 fail-closed。
         if (!url.searchParams.has('id')) {
           violations.push(`${method} 沒有 id 篩選：${url.search}`);
           return route.abort();
         }
-        if (await playFault(route, writeHandler())) return;
+        const ids = url.searchParams.get('id').replace(/^(eq|in)\./, '').replace(/^\(|\)$/g, '').split(',');
+        verdict = writeHandler(ids);
+        if (await playFault(route, verdict)) return;
       }
       if (writeHandler && method === 'DELETE') {
         try {
@@ -505,6 +508,7 @@ export function createSupabaseMock(initialRows = []) {
           return route.abort();
         }
         requestLog.push({ method: 'DELETE', search: url.search });
+        if (verdict?.lost) return route.abort('internetdisconnected');
         return route.fulfill({ status: 204, body: '' });
       }
       if (writeHandler) {
@@ -519,7 +523,12 @@ export function createSupabaseMock(initialRows = []) {
         if (!updated) {
           return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify(NO_OVERLAP_ERROR) });
         }
-        return route.fulfill({ status: 204, body: '' }); // 前端的 .update() 都沒接 .select()
+        if (verdict?.lost) return route.abort('internetdisconnected');
+        // 前端有接 .select() 才回改到的列；一列都沒改到也是 200，回空清單
+        if (/return=representation/.test(request.headers().prefer || '')) {
+          return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(updated) });
+        }
+        return route.fulfill({ status: 204, body: '' });
       }
       // 沒放行的 PATCH、DELETE，以及其他方法，一律視為未預期、fail-closed。
       violations.push(`未預期的 ${method}：${url.pathname}${url.search}`);
@@ -554,7 +563,10 @@ export function createSupabaseMock(initialRows = []) {
     disallowInserts() {
       insertHandler = null;
     },
-    /** 放行 PATCH（一定要帶 id 篩選），同樣照正式約束判斷重疊。customizer() 可回 { wait: promise } 扣住或演失敗。 */
+    /**
+     * 放行 PATCH（一定要帶 id 篩選），同樣照正式約束判斷重疊。customizer(ids) 可回 { wait: promise } 扣住或演失敗，
+     * { lost: true } 是改進去了、但回應在路上斷掉。ids 是這次要改的編號（字串陣列）。
+     */
     allowUpdates(customizer) {
       updateHandler = customizer || (() => undefined);
     },

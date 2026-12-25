@@ -3087,7 +3087,9 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                 'modal.bookingFailedConflict': 'Booking Failed — Time Conflict',
                 'modal.bookingUnknown': 'Booking Not Confirmed',
                 'modal.updateFailed': 'Update Failed',
+                'modal.updateUnknown': 'Update Not Confirmed',
                 'modal.deleteFailed': 'Delete Failed',
+                'modal.deleteUnknown': 'Deletion Not Confirmed',
                 'modal.initFailed': 'Initialization Failed',
                 'modal.connFailed': 'Cannot Reach the Booking System',
                 'modal.loadFailed': 'Load Failed',
@@ -3206,9 +3208,17 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                 'error.partialUpdate': 'Error during partial update: {err}',
                 'error.conflictCheck': 'Cannot check conflicts: {err}<br><br>Please check your network and retry.',
                 'error.allUpdatesFailed': 'All booking updates failed. Please try again later.',
+                'error.updateNotSaved': 'Your changes were not saved. Please check your network connection and try again.',
+                'error.updateDeleted': 'This meeting has already been deleted, so nothing was changed.',
+                'error.updateAllDeleted': 'These meetings have already been deleted, so nothing was changed.',
+                'error.updateUnknown': 'We did not get a response, so we are not sure whether your changes were saved. Please refresh the page to check.',
+                'error.deleteUnknown': 'We did not get a response, so we are not sure whether the booking was deleted. Please refresh the page to check.',
                 'update.success': '✅ <strong>Successfully updated:</strong> {n} bookings',
                 'update.skipped': '⏭️ <strong>Skipped conflicts:</strong> {n} bookings',
                 'update.failed': '⚠️ <strong>Updates failed:</strong> {n} bookings',
+                'update.deleted': '🗑️ <strong>Already deleted:</strong> {n} bookings',
+                'update.unknown': '❓ <strong>Not sure whether these were updated, please refresh the page to check:</strong> {n} bookings',
+                'update.unsent': '⏸️ <strong>Not sent yet:</strong> {n} bookings',
                 'update.partialDone': '✅ <strong>Partial update complete!</strong>',
                 'dropdown.noMatchOrganizer': 'No matching name — type to enter directly',
                 'dropdown.noMatchAttendees': 'No matching name — press Enter to add directly',
@@ -3421,7 +3431,9 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                 'modal.bookingFailedConflict': '預約失敗 - 時間衝突',
                 'modal.bookingUnknown': '不確定有沒有訂成',
                 'modal.updateFailed': '更新失敗',
+                'modal.updateUnknown': '不確定有沒有改成',
                 'modal.deleteFailed': '刪除失敗',
+                'modal.deleteUnknown': '不確定有沒有刪掉',
                 'modal.initFailed': '初始化失敗',
                 'modal.connFailed': '連不到預約系統',
                 'modal.loadFailed': '載入失敗',
@@ -3540,9 +3552,17 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                 'error.partialUpdate': '部分更新時發生錯誤：{err}',
                 'error.conflictCheck': '無法檢查衝突：{err}<br><br>請檢查網路連線後重試。',
                 'error.allUpdatesFailed': '所有預約更新都失敗了，請稍後重試。',
+                'error.updateNotSaved': '沒有改成，請檢查網路連線後再試一次。',
+                'error.updateDeleted': '這場會議已經被刪除，沒有改到。',
+                'error.updateAllDeleted': '這些會議已經被刪除，沒有改到。',
+                'error.updateUnknown': '沒有收到回應，不確定有沒有改成，請重新整理頁面確認。',
+                'error.deleteUnknown': '沒有收到回應，不確定有沒有刪掉，請重新整理頁面確認。',
                 'update.success': '✅ <strong>成功更新：</strong>{n} 個預約',
                 'update.skipped': '⏭️ <strong>跳過衝突：</strong>{n} 個預約',
                 'update.failed': '⚠️ <strong>更新失敗：</strong>{n} 個預約',
+                'update.deleted': '🗑️ <strong>已被刪除：</strong>{n} 個預約',
+                'update.unknown': '❓ <strong>不確定有沒有改成，請重新整理頁面確認：</strong>{n} 個預約',
+                'update.unsent': '⏸️ <strong>還沒送出：</strong>{n} 個預約',
                 'update.partialDone': '✅ <strong>部分更新完成！</strong>',
                 'dropdown.noMatchOrganizer': '找不到符合的人員，可直接輸入',
                 'dropdown.noMatchAttendees': '找不到符合的人員，可直接按 Enter 新增',
@@ -5405,6 +5425,25 @@ async function loadBookings({ background = false, quiet = background, signal } =
             }
         }
 
+        // 用編號查這幾筆現在的樣子，回傳資料列，已經被刪掉的不會在裡面；查不到（斷線、最多等 3 秒）回傳 null
+        async function fetchRowsByIds(ids) {
+            try {
+                showLoading(true);
+                const { response: { data, error } } = await withTimeout(BOOKING_RELOAD_TIMEOUT_MS, signal => supabaseClient
+                    .from('bookings')
+                    .select('*')
+                    .in('id', ids)
+                    .abortSignal(signal));
+                if (error) throw error;
+                return data;
+            } catch (error) {
+                console.error('查詢有沒有改到、刪掉失敗:', error);
+                return null;
+            } finally {
+                showLoading(false);
+            }
+        }
+
         // 格式化時間顯示 - 只顯示 HH:MM
         function formatTimeDisplay(timeValue) {
             if (!timeValue) return '';
@@ -6416,20 +6455,35 @@ function showRecurringDeleteModal(targetBooking, recurringInfo) {
                 deleteBtn.style.opacity = '0.6';
             }
             
+            let unknown = false;
             try {
                 showLoading(true);
                 // 自己剛刪除的這幾筆，Realtime 回音回來時不通知自己（README 第 17 條）
                 const localEdits = bookingIds.map(id => mycalMarkLocalEdit(id, { kind: 'delete' }));
 
                 // 批量刪除
-                const { error } = await supabaseClient
+                const { response: { error }, timedOut } = await withTimeout(BOOKING_REQUEST_TIMEOUT_MS, signal => supabaseClient
                     .from('bookings')
                     .delete()
-                    .in('id', bookingIds);
+                    .in('id', bookingIds)
+                    .abortSignal(signal));
+                if (error && timedOut) {
+                    unknown = true; // 同 updateSingleBooking()：可能晚一點才刪掉，不查，記號留著
+                    throw error;
+                }
                 localEdits.forEach(edit => mycalSettleLocalEdit(edit, error));
                 
                 if (error) {
-                    throw error;
+                    if (error.code) throw error;
+                    // 沒有代碼＝沒收到資料庫的答覆，可能其實刪掉了，查過才知道
+                    const rows = await fetchRowsByIds(bookingIds);
+                    unknown = !rows;
+                    if (unknown) throw error;
+                    if (rows.length > 0) {
+                        localEdits.forEach(edit => mycalLocalEdits.delete(edit));
+                        throw error;
+                    }
+                    localEdits.forEach(edit => mycalSettleLocalEdit(edit, null));
                 }
                 
                 // 立即更新本地資料
@@ -6449,7 +6503,12 @@ function showRecurringDeleteModal(targetBooking, recurringInfo) {
 
             } catch (error) {
                 console.error('刪除預約失敗:', error);
-                showModal(t('modal.deleteFailed'), t('error.deleteFail', { err: error.message }));
+                if (unknown) {
+                    await refreshAfterSubmit();
+                    showModal(t('modal.deleteUnknown'), t('error.deleteUnknown'));
+                } else {
+                    showModal(t('modal.deleteFailed'), t('error.deleteFail', { err: error.message }));
+                }
                 
                 // 恢復按鈕狀態
                 if (deleteBtn) {
@@ -7714,8 +7773,7 @@ async function submitBooking() {
             if (isRecurring) {
                 // 智慧顯示期間文字
                 let periodText;
-                const recurringTypeValue = document.getElementById('recurringType').value;
-if (recurringTypeValue === 'weekly') {
+if (recurringType === 'weekly') {
     if (recurringWeeks === 52) {
         periodText = t('period.year', { n: 1 });
     } else if (recurringWeeks === 156) {
@@ -7727,7 +7785,7 @@ if (recurringTypeValue === 'weekly') {
     } else {
         periodText = t('period.week', { n: recurringWeeks });
     }
-} else if (recurringTypeValue === 'biweekly') {
+} else if (recurringType === 'biweekly') {
     if (recurringWeeks === 52) {
         periodText = t('period.12monthsAsYear');
     } else if (recurringWeeks === 156) {
@@ -7737,7 +7795,7 @@ if (recurringTypeValue === 'weekly') {
     } else {
         periodText = t('period.week', { n: recurringWeeks });
     }
-} else if (recurringTypeValue === 'monthly') {
+} else if (recurringType === 'monthly') {
     if (recurringWeeks === 52) {
         periodText = t('period.year', { n: 1 });
     } else if (recurringWeeks === 104) {
@@ -7977,11 +8035,27 @@ async function updateBooking() {
 }
 
 
+        // 修改沒收到資料庫的答覆，可能其實改成了：用編號查一次。localEdits 是那幾筆的記號，順便照結果處理掉
+        // 照順序回傳每一筆：'updated'（已改成）、'failed'（還在、沒改到）、'deleted'（已被刪除）、'unknown'（查不到）
+        async function resolveLostUpdates(localEdits) {
+            const rows = await fetchRowsByIds(localEdits.map(edit => edit.id));
+            return localEdits.map(edit => {
+                if (!rows) return 'unknown';
+                const row = rows.find(r => r.id === edit.id);
+                if (row && mycalBookingContent(formatBookingFromDB(row)) === edit.result) {
+                    mycalSettleLocalEdit(edit, null);
+                    return 'updated';
+                }
+                mycalLocalEdits.delete(edit);
+                return row ? 'failed' : 'deleted';
+            });
+        }
+
         // 單次更新。target 是要改的那筆；finishEdit 寫完時呼叫，表單還是送出時那份才結束編輯
         async function updateSingleBooking(target, finishEdit, title, room, date, startTime, endTime, organizer, attendees = '') {
             // 自己剛編輯的這筆，Realtime 回音回來時不通知自己（README 第 17 條）
             const localEdit = mycalMarkLocalEdit(target.id, { result: { date, room, startTime, endTime, title, organizer, attendees } });
-            const { error } = await supabaseClient
+            const { response: { data, error }, timedOut } = await withTimeout(BOOKING_REQUEST_TIMEOUT_MS, signal => supabaseClient
                 .from('bookings')
                 .update({
                     title: title,
@@ -7992,10 +8066,34 @@ async function updateBooking() {
                     organizer: organizer,
                     attendees: attendees || null
                 })
-                .eq('id', target.id);
-            mycalSettleLocalEdit(localEdit, error);
-            
-            if (error) throw error;
+                .eq('id', target.id)
+                .select() // 沒有錯誤不代表有改到：會議已被刪掉時是改到 0 筆
+                .abortSignal(signal));
+
+            const hung = error && timedOut;
+            if (!hung) mycalSettleLocalEdit(localEdit, error);
+            if (!hung && error?.code) throw error;
+
+            let outcome = 'updated';
+            if (hung) {
+                outcome = 'unknown'; // 可能晚一點才寫進去，現在查了也不準；記號留著，寫進去時才認得是自己改的
+            } else if (error) {
+                [outcome] = await resolveLostUpdates([localEdit]);
+            } else if (data.length === 0) {
+                mycalLocalEdits.delete(localEdit);
+                outcome = 'deleted';
+            }
+            // 沒改成就不結束編輯，填的內容留著
+            if (outcome === 'failed') {
+                showModal(t('modal.updateFailed'), t('error.updateNotSaved'));
+                return;
+            }
+            if (outcome !== 'updated') {
+                await refreshAfterSubmit();
+                if (outcome === 'deleted') showModal(t('modal.updateFailed'), t('error.updateDeleted'));
+                else showModal(t('modal.updateUnknown'), t('error.updateUnknown'));
+                return;
+            }
             
             finishEdit(); // 要在等重抓之前，畫面才不會在等的時候還停在編輯
             const refreshed = await refreshAfterSubmit();
@@ -8043,12 +8141,16 @@ async function updateBooking() {
             // 批量更新邏輯：逐一更新每個預約
             let successCount = 0;
             let failedCount = 0;
+            let deletedCount = 0;
+            let unknownCount = 0;
+            let unsentCount = 0;
+            const lostEdits = []; // 沒收到答覆的那幾筆的記號，全部送完再查有沒有改到
             
-            for (const booking of targets) {
+            for (const [i, booking] of targets.entries()) {
                 try {
                     // 自己剛編輯的這幾筆，Realtime 回音回來時不通知自己（README 第 17 條）
                     const localEdit = mycalMarkLocalEdit(booking.id, { result: { date: booking.date, room, startTime, endTime, title, organizer, attendees } });
-                    const { error } = await supabaseClient
+                    const { response: { data, error }, timedOut } = await withTimeout(BOOKING_REQUEST_TIMEOUT_MS, signal => supabaseClient
                         .from('bookings')
                         .update({
                             title: title,
@@ -8059,12 +8161,28 @@ async function updateBooking() {
                             attendees: attendees || null
                             // 保持原有日期不變
                         })
-                        .eq('id', booking.id);
+                        .eq('id', booking.id)
+                        .select() // 同 updateSingleBooking()：要看實際改到幾筆
+                        .abortSignal(signal));
+                    if (error && timedOut) {
+                        // 連線已經卡住，再送下去每一筆都可能再等一次逾時
+                        unknownCount++;
+                        unsentCount = targets.length - i - 1;
+                        console.error(`更新預約 ${booking.id} 逾時，停止送出後面 ${unsentCount} 筆:`, error);
+                        break;
+                    }
                     mycalSettleLocalEdit(localEdit, error);
                     
-                    if (error) {
+                    if (error && !error.code) {
+                        console.error(`更新預約 ${booking.id} 沒有收到答覆，送完再查:`, error);
+                        lostEdits.push(localEdit);
+                    } else if (error) {
                         console.error(`更新預約 ${booking.id} 失敗:`, error);
                         failedCount++;
+                    } else if (data.length === 0) {
+                        console.log(`更新預約 ${booking.id} 沒有改到，已經被刪除`);
+                        mycalLocalEdits.delete(localEdit);
+                        deletedCount++;
                     } else {
                         console.log(`更新預約 ${booking.id} 成功`);
                         successCount++;
@@ -8074,6 +8192,20 @@ async function updateBooking() {
                     failedCount++;
                 }
             }
+            if (lostEdits.length > 0) {
+                const outcomes = await resolveLostUpdates(lostEdits);
+                const countOf = outcome => outcomes.filter(o => o === outcome).length;
+                successCount += countOf('updated');
+                failedCount += countOf('failed');
+                deletedCount += countOf('deleted');
+                unknownCount += countOf('unknown');
+            }
+            const notUpdatedLines = [
+                failedCount > 0 ? t('update.failed', { n: failedCount }) : '',
+                deletedCount > 0 ? t('update.deleted', { n: deletedCount }) : '',
+                unknownCount > 0 ? t('update.unknown', { n: unknownCount }) : '',
+                unsentCount > 0 ? t('update.unsent', { n: unsentCount }) : ''
+            ].filter(Boolean);
             
             // 顯示結果
             if (successCount > 0) {
@@ -8084,13 +8216,12 @@ async function updateBooking() {
                 const rangeLabel = currentLang === 'en' ? 'Affected range:' : '影響範圍：';
                 const detailLines = [
                     t('update.success', { n: successCount }),
-                    `📅 <strong>${escapeHtml(rangeLabel)}</strong> ${escapeHtml(rangeStart)} – ${escapeHtml(rangeEnd)}`
+                    `📅 <strong>${escapeHtml(rangeLabel)}</strong> ${escapeHtml(rangeStart)} – ${escapeHtml(rangeEnd)}`,
+                    ...notUpdatedLines
                 ];
 
-                if (failedCount > 0) {
-                    detailLines.push(t('update.failed', { n: failedCount }));
-                }
-                if (!refreshed) detailLines.push(escapeHtml(t('error.reloadAfterSave')));
+                // 不確定的那行已經請使用者重新整理
+                if (!refreshed && unknownCount === 0) detailLines.push(escapeHtml(t('error.reloadAfterSave')));
 
                 const bulkHeading = currentLang === 'en'
                     ? '✅ <strong>Bulk update complete!</strong>'
@@ -8109,8 +8240,14 @@ async function updateBooking() {
                 );
 
                 showModal(t('modal.bulkUpdateDone'), message, null, { enableActions: true });
+            } else if (failedCount === targets.length) {
+                showModal(t('modal.updateFailed'), t(lostEdits.length === targets.length ? 'error.updateNotSaved' : 'error.allUpdatesFailed'));
             } else {
-                showModal(t('modal.updateFailed'), t('error.allUpdatesFailed'));
+                await refreshAfterSubmit();
+                const message = deletedCount === targets.length ? t('error.updateAllDeleted')
+                    : unknownCount === targets.length ? t('error.updateUnknown')
+                    : notUpdatedLines.join('<br>');
+                showModal(t(unknownCount > 0 ? 'modal.updateUnknown' : 'modal.updateFailed'), message);
             }
         }
 

@@ -74,9 +74,44 @@ test.describe('修改：同一條約束', () => {
     expect(await update(page, 1, { title: '改標題' })).toEqual({ status: 204, code: null });
     expect(mock.table.rows).toHaveLength(2);
   });
+
+  test('接了 .select() → 200 與改到的列；一列都沒改到 → 200 與空清單', async ({ page, mock }) => {
+    mock.seed([EXISTING]);
+    mock.allowUpdates();
+    await gotoApp(page);
+    const updateAndSelect = id => page.evaluate(async id => {
+      const { data, error, status } = await supabaseClient.from('bookings').update({ title: '改標題' }).eq('id', id).select();
+      return { data, error, status };
+    }, id);
+    expect(await updateAndSelect(1)).toEqual({ status: 200, error: null, data: [{ ...EXISTING, title: '改標題' }] });
+    expect(await updateAndSelect(99)).toEqual({ status: 200, error: null, data: [] });
+  });
 });
 
 test.describe('演失敗：伺服器錯誤與斷線', () => {
+  test('修改、刪除寫進去了但回應斷掉 → 前端看到的跟斷線一樣，資料其實變了；customizer 拿得到是哪幾筆', async ({ page, mock }) => {
+    mock.seed([EXISTING, { id: 2, ...row('301', '10:00:00', '11:00:00', '另一場') }, { id: 3, ...row('301', '13:00:00', '14:00:00', '第三場') }]);
+    const asked = [];
+    mock.allowUpdates(ids => { asked.push(ids); return ids[0] === '1' ? { lost: true } : undefined; });
+    mock.allowDeletes(ids => { asked.push(ids); return { lost: true }; });
+    await gotoApp(page);
+    const res = await page.evaluate(async () => {
+      const brief = ({ data, error, status }) => ({ data, code: error?.code ?? null, message: error?.message ?? '', status });
+      const from = () => supabaseClient.from('bookings');
+      return {
+        lost: brief(await from().update({ title: '改標題' }).eq('id', 1).select()),
+        normal: brief(await from().update({ title: '改標題' }).eq('id', 2).select()),
+        deleted: brief(await from().delete().in('id', [2, 3])),
+      };
+    });
+    expect(res.lost).toMatchObject({ status: 0, data: null, code: '' });
+    expect(res.lost.message).toContain('Failed to fetch');
+    expect(res.normal).toMatchObject({ status: 200, code: null });
+    expect(res.deleted).toMatchObject({ status: 0, data: null, code: '' });
+    expect(mock.table.rows).toEqual([{ ...EXISTING, title: '改標題' }]);
+    expect(asked).toEqual([['1'], ['2'], ['2', '3']]);
+  });
+
   test('指定某一筆新增失敗 → 那筆不寫入，其他照常', async ({ page, mock }) => {
     mock.allowInserts(([r]) => ({ 錯誤: { serverError: true }, 斷線: { offline: true } })[r.title]);
     await gotoApp(page);
