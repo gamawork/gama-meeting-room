@@ -5,7 +5,7 @@
 | 我的行事曆月日期格、週日期欄頭、日當日標題顯示節日；Mine／All 與中英文切換仍正確 | `tests/unit/mycal-holiday.spec.mjs`（`npm test` 會跑） | 2026-10-07 |
 | 跨年週檢視載入新年度政府節日，會議保留可見 | `tests/unit/mycal-holiday.spec.mjs`（`npm test` 會跑） | 2026-10-07 |
 | 節日 CDN 失敗時，會議仍可見可操作 | `tests/unit/mycal-holiday.spec.mjs`（`npm test` 會跑） | 2026-10-07 |
-| 320／375／768／1280px × 根字級 100%／200% 版面矩陣：無整頁橫向溢出、日期／節日／會議點不重疊；週檢視內部橫向捲動為既有設計 | 待腳本化 | 2026-10-07 |
+| 320／375／768／1280px × 根字級 100%／200% 版面矩陣：無整頁橫向溢出、日期／節日／會議點不重疊；週檢視內部橫向捲動為既有設計 | `tests/scripts/holiday-layout.check.mjs`（`npm run check:holiday-layout`，24 組約 25 秒；中英節日名都量） | 2026-10-07 |
 | VM 測試站：分頁標題與頁首（中英）帶「【VM 測試站】」；Supabase 請求只打 `10.10.2.96:8000`、不打 supabase.co | 待腳本化 | 2026-11-09 |
 | VM 測試站：UI 新增、修改、刪除預約後 DB 一致；Realtime 收到 INSERT／UPDATE／DELETE | 待腳本化 | 2026-11-09 |
 | VM 測試站：UI 重疊預約被擋（前端第 1 層）；繞過前端 POST 重疊回 23P01、背靠背可寫入 | 待腳本化 | 2026-11-09 |

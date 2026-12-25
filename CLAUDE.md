@@ -216,8 +216,8 @@ remote 走 SSH host 別名 `SSH-gamawork`（`git remote -v` 2026-09-07 實查）
 - 追蹤檔與未修的 M／L 清單：`TODO.md` 的「未修的 M／L 清單」段；完成的工作項封存在 `archive/TODO-封存.md`。
 - 接手先讀：`TODO.md` 的「下一步入口」與「待決」（SessionStart hook 開場會注入；沒注入就先讀）。工作項編號、待決段、封存規則照全域 `rules/judgment.md` R7。
 - 追蹤檔打勾的 commit：無專案專屬規定（附證據照全域硬規則 4）。
-- 驗證腳本目錄：`tests/scripts/`；驗證 harness：未建。
-- 瀏覽器重複檢查登記簿：`tests/checks.md`（已建，2026-10-07 起登錄節日顯示 4 項，腳本欄都是「待腳本化」）。
+- 驗證腳本目錄：`tests/scripts/`（`*.check.mjs`，走 `playwright.scripts.config.js` 的假後端，不進 `npm test`；改到月／週／日檢視的版面或節日顯示時跑 `npm run check:holiday-layout`）；驗證 harness：未建。
+- 瀏覽器重複檢查登記簿：`tests/checks.md`（已建；節日顯示 4 項都有腳本或測試，VM 測試站 7 項仍是「待腳本化」）。
 - 單元測試框架待建時的待辦寫法：上方層對照表對 `checkRecurringConflicts` 記「待建立」，待辦見 `TODO.md`（已完成並封存於 `archive/TODO-封存.md`：W-0925-unit-test-framework）
   （建立單元測試框架，為 `checkRecurringConflicts` 寫表格測試）；現況：`tests/unit/` 與 `npm run test:unit`
   （不碰正式資料庫）已存在，見 `TODO.md` 的「下一步入口」。
