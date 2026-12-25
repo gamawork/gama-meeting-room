@@ -1,11 +1,11 @@
 # TODO — Gama Meeting Room
 
 ## 下一步入口：舊未修清單（分支 main｜2026-12-25）
-**狀態**：待使用者決定：要不要再審一次、push 與部署；剩下 22 條做哪些
+**狀態**：待使用者決定：剩下 24 條做哪些（建議先看 B6、B7：畫面說的跟實際不一致）
 **目標**：同事訂會議室時，畫面說的跟實際一致
 **已完成**：清單重核；選出的 5 條（A2、A7、B2、B3、E1）做完，另修審查抓到的「存檔途中改去編輯另一筆，會蓋掉另一筆」
-**審查輪數**：已跑 2 輪；第 2 批修正未經再審；未修 M／L 見重核總表
-**下一步**：W-1225-fix5 驗收第 7、8 條
+**審查輪數**：已跑 3 輪，最後一輪 H0；未修 M／L 見重核總表
+**下一步**：W-1225-fix5 驗收第 8 條（push 與部署使用者 2026-12-25 核准）；真手機按一次返回鍵
 **裁定**：無新增；規則 22～24 與範例 42～55 是 AI 定
 **關鍵位置**：`index.html` 的 `checkAndSaveBookings()`、`updateBooking()`、`bookingFormState()`、`showModal()`
 **已排除**：手機月檢視改成只留圖示（使用者確認過要顯示節日名）
@@ -46,8 +46,8 @@
 - W-1222-slot-taken｜使用者用真手機訂一次，送出處理中按一次返回鍵｜無
 - W-1106-vm-migration｜HTTPS 11-18 已由 IT 的 nginx 提供（`https://meeting.gamasys.com.tw/`），但 WebSocket 經 IT 回 400、即時同步不通，使用者 11-18 先接受、要恢復時請 IT 加 Upgrade 標頭（見第 5 條）；（已定：使用者 2026-11-09 只開內網、API 可寫入，不另加存取控制；IT 會掛 CDN，用哪家未問）；VM ssh 被拒要請 IT 查：11-06 三次、11-09 10:04 第四次（距上次 ssh 約 25 分鐘，網站 80 回 200、API 8000 回 401 都正常，只有 22 回 Connection refused；約 1 分鐘後恢復）；雲端資料庫密碼要不要換（11-09 匯出時曾被打在 PowerShell 提示字元、留在歷史檔），使用者自己在 Supabase 後台改；跟 IT 要一個公司內的存放位置（另一台機器或 NAS），每日備份再複製一份過去（目前 VM 與公司電腦各有一份，D-8；IT 給位置後再換）；n8n（雲端 Zeabur `ryanchen.zeabur.app`）有 2 支 active workflow 直接讀雲端 `bookings`（`zJ1bKTt83XOfo8ZR` 會前 Telegram 提醒、`97VhYXZVdVaZvNgv` 平日 08:30 日待辦），Zeabur 連不到內網 `10.10.2.96`——已實測同一段讀取程式從內網打 VM 結果與雲端一致（2026-11-09）；使用者 2026-11-09：n8n 不動、不自架。使用者 2026-11-18 決定切換後停用，這兩支已用 API 停用（未刪）；~~要恢復需改成 VM 主動推給 n8n webhook（待決）~~ 已結案：Zeabur（n8n）2026-12-09 關閉，會前提醒由本機排程 `GamaMeetingReminderTG` 接手（commit 2852c11），使用者 2026-12-09 裁定維持本機、不改放 VM。2026-11-18 實測：從 n8n 打 `https://meeting.gamasys.com.tw/rest/v1/bookings` 回 `getaddrinfo ENOTFOUND`（公開 DNS 查不到這個網域，只有公司內網解析得到），n8n 不能直接讀新網址；反方向 VM 打 n8n `/healthz` 回 200，VM 主動推是可行的。使用者：切換等 n8n 這件確定再做，11-18 已確定並切換（測試用 workflow `b83QiZykTo3aXW3B` 使用者同意後已刪除）。同日實測 Claude 桌面版排程任務（本機跑）讀新網址 200、Windows 通知有跳，測試任務也已刪｜2026-11-09
 - W-0927-my-calendar｜階段 2 第 3 步「眼睛看過」要使用者確認；第 4 步的排序改由下一行 W-1225 決定｜
-- W-1225-fix5｜第 2 批修正要不要再審一次；push 與部署到 VM｜
-- W-1225-recheck｜剩下 22 條要做哪幾條（或全部不做），見「未修的 M／L 清單」重核總表｜
+- W-1225-fix5｜使用者用真手機在結果視窗按一次返回鍵｜
+- W-1225-recheck｜剩下 24 條要做哪幾條（或全部不做），見「未修的 M／L 清單」重核總表｜
 
 ## 進行中工作項
 
@@ -62,8 +62,8 @@
 - [x] 4 E1：中英文節日名在 320～1280 寬都不跑出格子；`npm run check:holiday-layout` 拿掉「已知未修」後 24 組全過——`check:holiday-layout` 24 組全過；驗收另量 18 種寬度出格 0
 - [x] 5 A2：手機 375 寬的「聖誕節」名稱排成 1 行（圖示另佔 1 行）；名稱仍顯示在日期格（`docs/使用情境.md` 已確認的條目不變）——`tests/scripts/holiday-layout.check.mjs` 有斷言；代價是手機字級 13.2px → 9.9px，320、340 寬仍是 2 行
 - [x] 6 先紅後綠、變異驗證；整套 `npm test` 全過——六種變異都紅；2026-12-25 整套 368 過、1 略過（`try.spec.mjs`），`test:sql` 49、`check:holiday-layout` 24
-- [ ] 7 驗收、修正、再審完成；截圖答得出目標的問題——第 1 輪 acceptance-tester（opus）H0／M1／L1／既有 1，第 2 輪 code-reviewer（opus）H1／M1／L1，必修的都修了、截圖看過；第 2 批修正（存檔途中改去編輯另一筆，範例 54、55）未經再審，等使用者決定
-- 量測：推薦 L2→核准 L2｜實作 49 分｜驗證約 40 分｜finding 總數 6／改變行為 4｜抓到來源：審查 3／瀏覽器 0／測試 0／驗證腳本 0／使用者 0／不明 0；驗收讀 diff 3
+- [x] 7 驗收、修正、再審完成；截圖答得出目標的問題——第 1 輪 acceptance-tester（opus）H0／M1／L1／既有 1，第 2 輪 code-reviewer（opus）H1／M1／L1，必修的都修了、截圖看過；第 2 批修正（存檔途中改去編輯另一筆，範例 54、55）由使用者核准加開第 3 輪 code-reviewer（opus）：H0，前一輪三條都確認修好；另報兩條既有的，記為 B7、A14
+- 量測：推薦 L2→核准 L2｜實作 49 分｜驗證約 40 分｜finding 總數 8／改變行為 4｜抓到來源：審查 5／瀏覽器 0／測試 0／驗證腳本 0／使用者 0／不明 0；驗收讀 diff 3
 - [ ] 8 push、部署到 VM（先問）
 
 ### W-0927-my-calendar：功能：「我的行事曆」頁籤（2026-09-27 規劃，新功能）
@@ -186,7 +186,7 @@ UI 參考 [docs/ideas/scale-zoom-views/](docs/ideas/scale-zoom-views/README.md) 
 
 ## 未修的 M／L 清單
 
-### 2026-12-25 重核總表（散在本檔與封存的舊項目，假後端逐條實跑；原 29 條，W-1225-fix5 修掉 5、新增 2：仍存在 22、已消失 3、查不出 1）
+### 2026-12-25 重核總表（散在本檔與封存的舊項目，假後端逐條實跑；原 29 條，W-1225-fix5 修掉 5、新增 4：仍存在 24、已消失 3、查不出 1）
 
 這張表是現況，做或不做由使用者一次決定（見「待決」W-1225）；下方與封存裡的是當時的原文。行號是 2026-12-25 的 `index.html`；「L2」＝要改到 L2 觸發函式。
 
@@ -223,6 +223,8 @@ UI 參考 [docs/ideas/scale-zoom-views/](docs/ideas/scale-zoom-views/README.md) 
 | D2 | 有舊「小會議室」預約的那天，日檢視有兩個 302 欄 | 仍存在 | — | 小 |
 | B6 | 修改或刪除送出後才斷線，其實已改成／已刪掉，卻說失敗（整串說「全部更新失敗」）；2026-12-25 驗收發現 | 仍存在 | `updateSingleBooking()`、`updateSeriesBookings()`、`performDelete()` | 中・L2 |
 | A13 | 「刪除整串」「選擇編輯範圍」「撞期」這幾個舊視窗開著時，手機按返回鍵仍會離開系統（讀程式碼判斷，沒實測） | 仍存在 | `recurringDeleteModal`、`editModeModal` 等沒進視窗堆疊 | 中 |
+| B7 | 修改一場剛被別人刪掉的會議，畫面說修改成功，其實資料庫沒有這場（單筆實測，整串同寫法）；2026-12-25 再審發現 | 仍存在 | `updateSingleBooking()`、`updateSeriesBookings()` 沒看實際改到幾筆 | 小・L2 |
+| A14 | 新增週期預約等結果時去動了表單，成功視窗的「期間」可能寫成 13 週而不是 3 個月；寫入的日期都對；2026-12-25 再審發現 | 仍存在 | `submitBooking()` 的 `recurringTypeValue` | 小・L2 |
 
 另外發現一段走不到的程式：`confirmSeriesEditWithConflicts()`（:7153）沒有人呼叫，連帶 `updatePartialSeriesBookings()` 也用不到。
 
