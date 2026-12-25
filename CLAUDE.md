@@ -16,7 +16,7 @@
 |---|---|
 | 完整規格 | `SPEC.md`（索引，指到各子檔：`docs/ideas/my-calendar/README.md`、本檔的 Supabase／防撞／部署節等） |
 | 進度、驗收清單、交接、待決 | `TODO.md`；完成的工作項在 `archive/TODO-封存.md` |
-| 為什麼這樣設計、已結案的裁定 | 尚無獨立決策紀錄檔（見 `SPEC.md`；使用者 2026-09-27 的裁定目前寫在 `TODO.md`） |
+| 為什麼這樣設計、已結案的裁定 | `決策紀錄.md`（D-1 起）；只有使用者 2026-09-27 的裁定還寫在 `TODO.md`，歸檔 W-0927-my-calendar 時搬入 |
 | 改行為時要同步更新的正本 | `SPEC.md` 或其子檔（同一 commit 內，見全域 `rules/judgment.md` R2 第 5 項） |
 | 同事、分組、會議室名單（報到、離職、換組、停用會議室） | 資料庫的 `members`、`member_teams`、`rooms`，`index.html` 沒有寫死的名單。規則 `docs/名單與會議室.md`；改名單的 SQL 範例在 `docs/ideas/vm-migration/scripts/member-directory.sql` 檔頭，改完同事重新整理就看到，不用改程式、不用部署 |
 | 專案層使用情境與已完成功能 | `docs/使用情境.md` |
@@ -186,7 +186,8 @@ remote 走 SSH host 別名 `SSH-gamawork`（`git remote -v` 2026-09-07 實查）
   **repo 的 `index.html` 仍寫雲端網址，不要為了 VM 改它**：部署時才由腳本替換成地端；GitHub Pages 切換後只做轉址（push main 只會更新那份轉址頁）。
 - supabase-js 由 VM 提供：腳本從 unpkg 下載固定版本、核對 sha256 後放 `~/site/vendor/`。換 `index.html` 的 supabase-js 版本時，要同步改腳本裡的 `SDK_*`（沒改腳本會停下）。節日資料仍從 jsdelivr 載入（失敗有降級）。
 - 連 VM：帳號 `gama`、金鑰 `~/.ssh/id_ed25519_gama_vm`。一次只開一條 ssh；22 port 偶爾被拒約 1 分鐘、原因未知（見 `docs/ideas/vm-migration/README.md`「VM 現況」）。
-- 已知限制：VM 目前走 http，瀏覽器不開放桌面通知，要等 IT 開 HTTPS（W-1106 第 5 條；內部網域 2026-11-09 已給）。IT 之後若在前面加 CDN，要重測 WebSocket 能不能通過。
+- 已知限制（W-1106 第 5、7 條）：正式網址 2026-11-18 起是 HTTPS，但桌面通知在正式站還沒驗過，不能當成可用；直連 `http://10.10.2.96:8080/` 是 http，瀏覽器不開放通知。
+  即時連線（WebSocket）經 IT 的 nginx 回 400、仍不通，使用者 2026-11-18 先接受，畫面靠每 60 秒重抓跟上。IT 之後若在前面加 CDN，要重測 WebSocket。
 
 ## 發生亂碼時的處理
 
@@ -233,5 +234,5 @@ remote 走 SSH host 別名 `SSH-gamawork`（`git remote -v` 2026-09-07 實查）
 不驗（使用者明說 YYYY-MM-DD）：（尚無）；審查與驗收不報，回報末尾列「已知不處理」
 必驗（規格）：預約時段防撞與資料顯示；「我的行事曆」月／週／日節日顯示、跨年份、中英文切換、已停用的自訂節日不再出現、節日 CDN 失敗時會議仍可見可操作（使用者確認 2026-10-07，即上方 5 行摘要第 3 行；本次改到的才驗，不是每次全驗）
 外部出狀況要的行為：節日 CDN 失敗時不阻擋預約與會議顯示；Supabase 無法連線時顯示錯誤，不假裝預約成功（使用者確認 2026-10-07，即上方 5 行摘要第 5 行）
-誰用、錯了的代價：多人（跨分頁、跨使用者）預約同一批會議室的系統（根目錄 `index.html`，2026-11-18 起正式站在內部 VM `https://meeting.gamasys.com.tw/`），預約存在 VM 上地端 Supabase 的 `bookings`（雲端 Supabase 只當備援）。錯了的代價：時段防撞三層失效造成重複預約；地端預約資料遺失或毀損（備份只在 VM 本機）；改資料庫 DDL 目前由使用者執行（地端庫改由 Claude 下 DDL 待使用者決定）；push main 會更新 GitHub Pages 轉址頁與 Cloudflare Worker，VM 要另外手動部署
+誰用、錯了的代價：多人（跨分頁、跨使用者）預約同一批會議室的系統（根目錄 `index.html`，2026-11-18 起正式站在內部 VM `https://meeting.gamasys.com.tw/`），預約存在 VM 上地端 Supabase 的 `bookings`（雲端 Supabase 只當備援）。錯了的代價：時段防撞三層失效造成重複預約；地端預約資料遺失或毀損（備份兩份：VM 每日一份、公司電腦再抓一份，D-8）；改資料庫 DDL：地端庫的新增由 Claude 執行，改或刪既有欄位與資料要先問（D-6），雲端由使用者執行；push main 會更新 GitHub Pages 轉址頁與 Cloudflare Worker，VM 要另外手動部署
 ```
