@@ -2150,7 +2150,7 @@
 .mycal-day-cell.mycal-out { background: var(--mycal-off); opacity: .7; }
 .mycal-day-cell .mycal-num { font-weight: 800; font-size: 16px; margin-bottom: 2px; }
 .mycal-holiday { display: inline-block; color: #b45309; font-size: calc(11px * 1.2); font-weight: 700; line-height: 1.3; }
-.mycal-day-cell .mycal-holiday { display: block; margin: 0 0 3px; }
+.mycal-day-cell .mycal-holiday { display: block; margin: 0 0 3px; hyphens: auto; overflow-wrap: anywhere; } /* 英文長字（Retrocession）比格子寬時在格子內斷開 */
 .mycal-tg-head .mycal-holiday { display: block; margin-top: 2px; color: #fde68a; }
 #mycalViewTitle .mycal-holiday { margin-left: 8px; color: #fde68a; font-size: calc(13px * 1.2); }
 .mycal-day-cell.mycal-we .mycal-num, .mycal-day-cell.mycal-out .mycal-num { color: var(--mycal-faint); }
@@ -2419,6 +2419,10 @@ html[lang="en"] .help-zh, html:not([lang="en"]) .help-en { display: none; }
     .mycal-day-cell { min-height: 64px; padding: 5px; border-radius: 8px; }
     .mycal-day-cell .mycal-num { font-size: 13px; }
     .mycal-day-cell.mycal-today .mycal-num { width: 22px; height: 22px; font-size: 12px; }
+    /* 圖示自成一行，名稱用滿格子右邊的留白，手機上「聖誕節」這種三個字的名稱才排得進一行 */
+    .mycal-day-cell .mycal-holiday { font-size: min(calc(11px * 1.2), 2.65vw); }
+    .mycal-day-cell .mycal-holiday-icon, .mycal-day-cell .mycal-holiday-name { display: block; }
+    .mycal-day-cell .mycal-holiday-name { margin-right: -6px; }
     .mycal-day-cell .mycal-ev, .mycal-day-cell .mycal-more { display: none; }
     .mycal-dots { display: flex; }
     .mycal-dialog { padding: 22px 18px; border-radius: 16px; }
@@ -3194,8 +3198,8 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                 'error.scheduleRefreshed': 'The weekly table has been updated. Please pick another time or room; everything you filled in is still here.',
                 'error.scheduleStale': 'Please refresh the page, then pick another time or room.',
                 'error.reloadAfterSave': 'The latest bookings could not be loaded. Please refresh the page.',
-                'error.resultUnknown': 'No response for too long. We are not sure whether your booking was made; please refresh the page to check.',
-                'error.resultUnknownDates': 'No response for too long. We are not sure whether these dates were booked; please refresh the page to check:<br>{dates}',
+                'error.resultUnknown': 'We did not get a response, so we are not sure whether your booking was made. Please refresh the page to check.',
+                'error.resultUnknownDates': 'We did not get a response for these dates, so we are not sure whether they were booked. Please refresh the page to check:<br>{dates}',
                 'error.notSentDates': 'These dates have not been sent yet:<br>{dates}',
                 'error.deleteFail': 'Failed to delete booking: {err}',
                 'error.updateFail': 'Failed to update booking: {err}',
@@ -3528,8 +3532,8 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                 'error.scheduleRefreshed': '週表已更新，請改選其他時段或會議室；你填的內容都還在。',
                 'error.scheduleStale': '請重新整理頁面，再改選其他時段或會議室。',
                 'error.reloadAfterSave': '沒有抓到最新的預約，請重新整理頁面。',
-                'error.resultUnknown': '等太久沒有回應，不確定有沒有訂成，請重新整理頁面確認。',
-                'error.resultUnknownDates': '以下日期等太久沒有回應，不確定有沒有訂成，請重新整理頁面確認：<br>{dates}',
+                'error.resultUnknown': '沒有收到回應，不確定有沒有訂成，請重新整理頁面確認。',
+                'error.resultUnknownDates': '以下日期沒有收到回應，不確定有沒有訂成，請重新整理頁面確認：<br>{dates}',
                 'error.notSentDates': '以下日期還沒送出：<br>{dates}',
                 'error.deleteFail': '無法刪除預約: {err}',
                 'error.updateFail': '無法更新預約：{err}',
@@ -5317,7 +5321,7 @@ async function loadBookings({ background = false, quiet = background, signal } =
             }
         }
 
-        // 送出新預約後重抓資料，回傳有沒有抓到。抓不到不跳載入失敗，由呼叫端在同一則結果訊息裡請使用者重新整理
+        // 送出新預約、修改預約後重抓資料，回傳有沒有抓到。抓不到不跳載入失敗，由呼叫端在同一則結果訊息裡請使用者重新整理
         // 逾時就取消請求，之後晚到的資料也不該再動畫面
         // takenDate：第一個被別人訂走的日期，週表翻到那一週，使用者關掉訊息就看得到對方那筆
         async function refreshAfterSubmit(takenDate) {
@@ -5336,7 +5340,8 @@ async function loadBookings({ background = false, quiet = background, signal } =
         // 新增一筆預約。只回報結果，不自己顯示訊息：一次送出可能寫很多筆，由呼叫端全部跑完後只顯示一則
         // 回傳 { record, reason }：成功時 record 是新資料列（「我的行事曆」要用 id 標黃）；
         // 失敗時 record 是 null，reason 是 'taken'（被別人先訂走）、'unknown'（逾時：伺服器可能已經寫進去了，
-        // 只是沒回應，不能說沒訂成）或 'error'（斷線、伺服器錯誤等）
+        // 只是沒回應，不能說沒訂成）、'lost'（斷線等，錯誤沒有代碼＝不是資料庫回的，一樣可能寫進去了，呼叫端要再查）
+        // 或 'error'（資料庫明確說沒寫進去）
         async function saveBooking(booking) {
             if (!supabaseClient) {
                 return { record: null, reason: 'error' };
@@ -5371,7 +5376,30 @@ async function loadBookings({ background = false, quiet = background, signal } =
 
             } catch (error) {
                 console.error('儲存預約失敗:', error);
-                return { record: null, reason: isSlotConflictError(error) ? 'taken' : timedOut ? 'unknown' : 'error' };
+                return { record: null, reason: isSlotConflictError(error) ? 'taken' : timedOut ? 'unknown' : error?.code ? 'error' : 'lost' };
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        // 查這些日期、同會議室、跟這段時間重疊的預約，回傳資料列；查不到（斷線、最多等 3 秒）回傳 null
+        // 直接問資料庫，不看手上的 bookings：週期預約後面幾次可能超出週表載入的範圍
+        async function fetchOverlappingRows(dates, room, startTime, endTime) {
+            try {
+                showLoading(true);
+                const { response: { data, error } } = await withTimeout(BOOKING_RELOAD_TIMEOUT_MS, signal => supabaseClient
+                    .from('bookings')
+                    .select('*')
+                    .in('date', dates)
+                    .eq('room', room)
+                    .lt('start_time', endTime)
+                    .gt('end_time', startTime)
+                    .abortSignal(signal));
+                if (error) throw error;
+                return data;
+            } catch (error) {
+                console.error('查詢有沒有寫進去失敗:', error);
+                return null;
             } finally {
                 showLoading(false);
             }
@@ -7187,6 +7215,8 @@ async function updatePartialSeriesBookings(bookingsToUpdate) {
         const endTime = document.getElementById('endTime').value;
         const organizer = document.getElementById('organizer').value.trim();
         const attendees = getAttendeesValue();
+        const submittedForm = bookingFormState();
+        const seriesCount = futureBookingsToEdit.length;
         
         let successCount = 0;
         let failedCount = 0;
@@ -7218,7 +7248,9 @@ async function updatePartialSeriesBookings(bookingsToUpdate) {
             }
         }
         
-        const skippedCount = futureBookingsToEdit.length - bookingsToUpdate.length;
+        const skippedCount = seriesCount - bookingsToUpdate.length;
+        if (bookingFormState() === submittedForm) cancelEdit(); // 同 updateSingleBooking()：要在等重抓之前
+        const refreshed = await refreshAfterSubmit();
         const detailLines = [
             t('update.success', { n: successCount }),
             t('update.skipped', { n: skippedCount })
@@ -7227,6 +7259,7 @@ async function updatePartialSeriesBookings(bookingsToUpdate) {
         if (failedCount > 0) {
             detailLines.push(t('update.failed', { n: failedCount }));
         }
+        if (!refreshed) detailLines.push(escapeHtml(t('error.reloadAfterSave')));
 
         const message = appendMessageDetails(
             buildBookingDetailMessage({
@@ -7241,8 +7274,6 @@ async function updatePartialSeriesBookings(bookingsToUpdate) {
         );
 
         showModal(t('modal.partialUpdateDone'), message, null, { enableActions: true });
-        cancelEdit();
-        setTimeout(() => loadBookings(), 1000);
 
     } catch (error) {
         console.error('部分系列更新失敗:', error);
@@ -7303,6 +7334,13 @@ function timeOverlap(start1, end1, start2, end2) {
     });
     
     return overlap;
+}
+
+// 側欄表單現在的內容。送出時記一份，寫完要清表單前先比對：等待期間使用者可能已經改去編輯另一筆，那筆不能清
+function bookingFormState() {
+    const values = ['meetingTitle', 'meetingRoom', 'meetingDate', 'startTime', 'endTime', 'organizer', 'attendees']
+        .map(id => document.getElementById(id).value);
+    return JSON.stringify([currentEditingBooking?.id, editMode, ...values]);
 }
 
 // 重設表單函數 - 清空所有表單欄位並恢復預設狀態
@@ -7451,9 +7489,9 @@ function askSkipConflicts(toBook, toSkip, conflicts) {
 // 回傳 null 表示衝突、檢查失敗或使用者選「回去改」（該顯示的已顯示，呼叫端不用再處理）；
 // 否則回傳 { successCount, savedRecords, skippedDates, takenDates, otherDates, unknownDates, unsentDates, refreshed }：
 // savedRecords 是已寫入的資料列；其餘日期分成 skippedDates（送出前就撞到、使用者選擇跳過）、
-// takenDates（被別人先訂走）、otherDates（斷線等，沒寫成）、
-// unknownDates（寫入逾時，可能寫進去了）、unsentDates（逾時後不再送的）；refreshed 是寫完後有沒有重抓到資料
-// （全部都是斷線等原因時不重抓，一律 false）。
+// takenDates（被別人先訂走）、otherDates（斷線、伺服器錯誤等，確定沒寫成）、
+// unknownDates（寫入逾時，或斷線後也查不到，可能寫進去了）、unsentDates（逾時後不再送的）；refreshed 是寫完後有沒有重抓到資料
+// （全部都確定沒寫成、又不是被搶時不重抓，一律 false）。
 // 寫入階段的結果不在這裡顯示，由呼叫端用 buildBookingFailure()／buildResultNoteLines() 出一則訊息。
 // onError 可選 (title, message, { taken }) => void：預設 showModal（側欄行為不變）；taken＝原因是時段被別人訂走。
 // 「我的行事曆」新增彈窗傳自己的顯示函式，因為 showModal 的 #bookingModal 會被日曆彈窗蓋住看不到。
@@ -7501,6 +7539,7 @@ async function checkAndSaveBookings(datesToBook, room, startTime, endTime, title
     let unknownDates = [];
     let unsentDates = [];
     let savedRecords = [];
+    const lostWrites = []; // 寫入時斷線的 { booking, localEdit }，全部送完再查有沒有寫進去
 
     for (const [i, bookingDate] of datesToBook.entries()) {
         try {
@@ -7528,6 +7567,9 @@ async function checkAndSaveBookings(datesToBook, room, startTime, endTime, title
                 unsentDates = datesToBook.slice(i + 1);
                 console.log(`預約逾時，停止送出後面 ${unsentDates.length} 筆: ${bookingDate}`);
                 break;
+            } else if (reason === 'lost') {
+                lostWrites.push({ booking, localEdit });
+                console.log(`預約沒有收到答覆，送完再查: ${bookingDate}`);
             } else {
                 if (reason === 'taken') mycalLocalEdits.delete(localEdit); // 確定沒寫進去；其他原因可能是斷線，不確定
                 (reason === 'taken' ? takenDates : otherDates).push(bookingDate);
@@ -7537,6 +7579,27 @@ async function checkAndSaveBookings(datesToBook, room, startTime, endTime, title
             otherDates.push(bookingDate);
             console.error(`儲存預約失敗 (${bookingDate}):`, error);
         }
+    }
+    if (lostWrites.length > 0) {
+        const rows = await fetchOverlappingRows(lostWrites.map(w => w.booking.date), room, startTime, endTime);
+        for (const { booking, localEdit } of lostWrites) {
+            const found = (rows || []).filter(row => row.date === booking.date);
+            const saved = found.find(row => mycalBookingContent(formatBookingFromDB(row)) === mycalBookingContent(booking));
+            if (saved) {
+                successCount++;
+                savedRecords.push(saved);
+                localEdit.id = saved.id;
+                mycalSettleLocalEdit(localEdit, null);
+            } else if (found.length > 0) {
+                mycalLocalEdits.delete(localEdit);
+                takenDates.push(booking.date);
+            } else {
+                (rows ? otherDates : unknownDates).push(booking.date);
+            }
+        }
+        // 後來才查出來的排回日期順序：週表要翻到最早被訂走的那天，行事曆要標最早訂成的那筆
+        [takenDates, otherDates, unknownDates].forEach(dates => dates.sort());
+        savedRecords.sort((a, b) => a.date.localeCompare(b.date));
     }
     const refreshed = successCount > 0 || takenDates.length > 0 || unknownDates.length > 0
         ? await refreshAfterSubmit(takenDates[0]) : false;
@@ -7611,6 +7674,8 @@ async function submitBooking() {
         const isRecurring = document.getElementById('recurringBooking').checked;
         const recurringType = document.getElementById('recurringType').value;
         const recurringWeeks = parseInt(document.getElementById('recurringWeeks').value);
+        
+        const submittedForm = bookingFormState();
         
         console.log('表單資料:', { title, room, date, startTime, endTime, organizer, attendees, isRecurring, recurringType, recurringWeeks });
         
@@ -7737,7 +7802,7 @@ if (recurringTypeValue === 'weekly') {
             }
 
             showModal(t('modal.meetingDetails'), successMessage, null, { enableActions: true });
-            resetForm();
+            if (bookingFormState() === submittedForm) resetForm();
         } else {
             const failure = buildBookingFailure(saveResult);
             showModal(failure.title, failure.message);
@@ -7822,6 +7887,12 @@ async function updateBooking() {
         const endTime = document.getElementById('endTime').value;
         const organizer = document.getElementById('organizer').value.trim();
         const attendees = getAttendeesValue();
+        // 要改哪一筆、哪幾筆，按下儲存就定下來：查空檔、寫入的期間使用者可能改去編輯另一筆，
+        // 之後才讀全域的 currentEditingBooking、futureBookingsToEdit 會改到那一筆
+        const target = currentEditingBooking;
+        const seriesTargets = futureBookingsToEdit;
+        const submittedForm = bookingFormState();
+        const finishEdit = () => { if (bookingFormState() === submittedForm) cancelEdit(); };
         
         console.log('開始更新預約:', { title, room, date, startTime, endTime, organizer, attendees, editMode });
         
@@ -7852,7 +7923,7 @@ async function updateBooking() {
                 // 單次編輯衝突檢查
                 console.log('執行單次編輯衝突檢查...');
                 const conflicts = await checkSingleEditConflicts(
-                    currentEditingBooking.id, 
+                    target.id, 
                     date, 
                     room, 
                     startTime, 
@@ -7864,13 +7935,13 @@ async function updateBooking() {
                     return;
                 }
                 
-                await updateSingleBooking(title, room, date, startTime, endTime, organizer, attendees);
+                await updateSingleBooking(target, finishEdit, title, room, date, startTime, endTime, organizer, attendees);
                 
             } else if (editMode === 'series') {
                 // 系列編輯衝突檢查
                 console.log('執行系列編輯衝突檢查...');
-                const seriesIds = futureBookingsToEdit.map(b => b.id);
-                const dates = futureBookingsToEdit.map(b => b.date);
+                const seriesIds = seriesTargets.map(b => b.id);
+                const dates = seriesTargets.map(b => b.date);
                 
                 const conflictStats = await checkSeriesEditConflicts(
                     seriesIds,
@@ -7885,7 +7956,7 @@ async function updateBooking() {
                     return;
                 }
                 
-                await updateSeriesBookings(title, room, startTime, endTime, organizer, attendees);
+                await updateSeriesBookings(seriesTargets, finishEdit, title, room, startTime, endTime, organizer, attendees);
             }
             
         } catch (error) {
@@ -7906,10 +7977,10 @@ async function updateBooking() {
 }
 
 
-        // 單次更新
-        async function updateSingleBooking(title, room, date, startTime, endTime, organizer, attendees = '') {
+        // 單次更新。target 是要改的那筆；finishEdit 寫完時呼叫，表單還是送出時那份才結束編輯
+        async function updateSingleBooking(target, finishEdit, title, room, date, startTime, endTime, organizer, attendees = '') {
             // 自己剛編輯的這筆，Realtime 回音回來時不通知自己（README 第 17 條）
-            const localEdit = mycalMarkLocalEdit(currentEditingBooking.id, { result: { date, room, startTime, endTime, title, organizer, attendees } });
+            const localEdit = mycalMarkLocalEdit(target.id, { result: { date, room, startTime, endTime, title, organizer, attendees } });
             const { error } = await supabaseClient
                 .from('bookings')
                 .update({
@@ -7921,42 +7992,45 @@ async function updateBooking() {
                     organizer: organizer,
                     attendees: attendees || null
                 })
-                .eq('id', currentEditingBooking.id);
+                .eq('id', target.id);
             mycalSettleLocalEdit(localEdit, error);
             
             if (error) throw error;
             
-            const successMessage = buildBookingDetailMessage({
-                title,
-                date,
-                startTime,
-                endTime,
-                room,
-                organizer,
-                attendees
-            });
+            finishEdit(); // 要在等重抓之前，畫面才不會在等的時候還停在編輯
+            const refreshed = await refreshAfterSubmit();
+            const successMessage = appendMessageDetails(
+                buildBookingDetailMessage({
+                    title,
+                    date,
+                    startTime,
+                    endTime,
+                    room,
+                    organizer,
+                    attendees
+                }),
+                [refreshed ? '' : escapeHtml(t('error.reloadAfterSave'))]
+            );
 
             showModal(t('modal.meetingDetails'), successMessage, null, { enableActions: true });
-            cancelEdit();
-            setTimeout(() => loadBookings(), 1000);
         }
 
        // 系列更新（修正版）
-        async function updateSeriesBookings(title, room, startTime, endTime, organizer, attendees = '') {
+        async function updateSeriesBookings(targets, finishEdit, title, room, startTime, endTime, organizer, attendees = '') {
     // === 除錯資訊 ===
     console.log('=== 系列更新除錯 ===');
-    console.log('1. futureBookingsToEdit:', futureBookingsToEdit);
-    console.log('2. 長度:', futureBookingsToEdit.length);
-    console.log('3. 第一個預約:', futureBookingsToEdit[0]);
-    console.log('4. 最後一個預約:', futureBookingsToEdit[futureBookingsToEdit.length-1]);
-    console.log('5. 所有 ID:', futureBookingsToEdit.map(b => b.id));
+    console.log('1. targets:', targets);
+    console.log('2. 長度:', targets.length);
+    console.log('3. 第一個預約:', targets[0]);
+    console.log('4. 最後一個預約:', targets[targets.length-1]);
+    console.log('5. 所有 ID:', targets.map(b => b.id));
     // === 除錯結束 ===
             // 確認操作
-            const confirmRangeStart = futureBookingsToEdit[0]?.date;
-            const confirmRangeEnd = futureBookingsToEdit[futureBookingsToEdit.length-1]?.date;
+            const confirmRangeStart = targets[0]?.date;
+            const confirmRangeEnd = targets[targets.length-1]?.date;
             const confirmMessage = currentLang === 'en'
-                ? `Update ${futureBookingsToEdit.length} bookings?\n\nAffected dates: ${confirmRangeStart} – ${confirmRangeEnd}\n\nThis cannot be undone.`
-                : `確定要修改 ${futureBookingsToEdit.length} 個預約嗎？\n\n影響日期：${confirmRangeStart} 至 ${confirmRangeEnd}\n\n這將無法撤銷。`;
+                ? `Update ${targets.length} bookings?\n\nAffected dates: ${confirmRangeStart} – ${confirmRangeEnd}\n\nThis cannot be undone.`
+                : `確定要修改 ${targets.length} 個預約嗎？\n\n影響日期：${confirmRangeStart} 至 ${confirmRangeEnd}\n\n這將無法撤銷。`;
             const confirmed = confirm(confirmMessage);
             
             if (!confirmed) {
@@ -7964,13 +8038,13 @@ async function updateBooking() {
                 return;
             }
             
-            console.log('開始批量更新預約...', futureBookingsToEdit);
+            console.log('開始批量更新預約...', targets);
             
             // 批量更新邏輯：逐一更新每個預約
             let successCount = 0;
             let failedCount = 0;
             
-            for (const booking of futureBookingsToEdit) {
+            for (const booking of targets) {
                 try {
                     // 自己剛編輯的這幾筆，Realtime 回音回來時不通知自己（README 第 17 條）
                     const localEdit = mycalMarkLocalEdit(booking.id, { result: { date: booking.date, room, startTime, endTime, title, organizer, attendees } });
@@ -8003,8 +8077,10 @@ async function updateBooking() {
             
             // 顯示結果
             if (successCount > 0) {
-                const rangeStart = futureBookingsToEdit[0]?.date;
-                const rangeEnd = futureBookingsToEdit[futureBookingsToEdit.length-1]?.date;
+                const rangeStart = targets[0]?.date;
+                const rangeEnd = targets[targets.length-1]?.date;
+                finishEdit(); // 同 updateSingleBooking()：要在等重抓之前
+                const refreshed = await refreshAfterSubmit();
                 const rangeLabel = currentLang === 'en' ? 'Affected range:' : '影響範圍：';
                 const detailLines = [
                     t('update.success', { n: successCount }),
@@ -8014,6 +8090,7 @@ async function updateBooking() {
                 if (failedCount > 0) {
                     detailLines.push(t('update.failed', { n: failedCount }));
                 }
+                if (!refreshed) detailLines.push(escapeHtml(t('error.reloadAfterSave')));
 
                 const bulkHeading = currentLang === 'en'
                     ? '✅ <strong>Bulk update complete!</strong>'
@@ -8032,8 +8109,6 @@ async function updateBooking() {
                 );
 
                 showModal(t('modal.bulkUpdateDone'), message, null, { enableActions: true });
-                cancelEdit();
-                setTimeout(() => loadBookings(), 1000);
             } else {
                 showModal(t('modal.updateFailed'), t('error.allUpdatesFailed'));
             }
@@ -8291,9 +8366,18 @@ function showModal(title, message, onConfirm = null, options = {}) {
         modalContent.appendChild(createModalActions(message, options));
     }
     modal.style.display = 'block';
+    // 已經開著時只是換一則訊息，不再多記一筆，不然要按兩次返回鍵才關得掉。
+    // 記在最底下：.mycal-overlay 開著時這個視窗會被蓋住，Esc、返回鍵要先關看得到的那個
+    if (!mycalModalStack.includes(modal)) {
+        mycalModalStack.unshift(modal);
+        mycalPushModalHistory();
+    }
 }
         function closeModal() {
-            document.getElementById('bookingModal').style.display = 'none';
+            const at = mycalModalStack.indexOf(document.getElementById('bookingModal'));
+            if (at === -1) return;
+            mycalModalStack.push(...mycalModalStack.splice(at, 1)); // 換到最上面，交給共用的關閉流程
+            mycalCloseTop(false);
         }
 
         // 修正的載入函數
@@ -8665,10 +8749,13 @@ function mycalToGridItem(b, mine) {
 }
 
 // ---------- 彈窗堆疊（Esc／點外面／返回鍵都能關） ----------
+function mycalPushModalHistory() {
+    try { history.pushState({ mycalModal: mycalModalStack.length }, ''); } catch (e) { /* 部分環境不給 pushState，略過即可 */ }
+}
 function mycalOpenModal(el, focusSel) {
     el.hidden = false;
     mycalModalStack.push(el);
-    try { history.pushState({ mycalModal: mycalModalStack.length }, ''); } catch (e) { /* 部分環境不給 pushState，略過即可 */ }
+    mycalPushModalHistory();
     const f = focusSel ? el.querySelector(focusSel) : null;
     if (f) setTimeout(() => f.focus(), 30);
 }
@@ -8678,7 +8765,8 @@ function mycalCloseTop(fromPop) {
     if (mycalBookingBusy && !fromPop && mycalModalStack[mycalModalStack.length - 1]?.id === 'mycalBookingModal') return;
     const el = mycalModalStack.pop();
     if (!el) return;
-    el.hidden = true;
+    if (el.id === 'bookingModal') el.style.display = 'none'; // 週表的結果視窗用 display 開關，CSS 靠它判斷有沒有開著
+    else el.hidden = true;
     if (el.id === 'mycalJumpModal') {
         const badge = document.getElementById('mycalScaleBadge');
         if (badge) badge.setAttribute('aria-expanded', 'false');
@@ -9181,7 +9269,9 @@ function mycalBindJumpPop() {
 function mycalHolidayLabel(dateStr) {
     const holiday = getHoliday(dateStr);
     // emoji 只來自檔內對照表（國慶日是 SVG）；外部節日名稱仍須 escape。
-    return holiday ? `<span class="mycal-holiday">${holiday.emoji || ''}${escapeHtml(holidayNameFor(holiday.name))}</span>` : '';
+    if (!holiday) return '';
+    const icon = holiday.emoji ? `<span class="mycal-holiday-icon">${holiday.emoji}</span>` : '';
+    return `<span class="mycal-holiday">${icon}<span class="mycal-holiday-name">${escapeHtml(holidayNameFor(holiday.name))}</span></span>`;
 }
 function mycalHolidayYears() {
     const c = mycalState.cursor;
@@ -9883,7 +9973,13 @@ function initMycalCalendar() {
     mycalCheckReminders();
     setInterval(mycalCheckReminders, 30000);
     window.addEventListener('popstate', () => {
-        if (mycalSkipPop > 0) { mycalSkipPop--; return; }
+        if (mycalSkipPop > 0) {
+            mycalSkipPop--;
+            // 剛關掉一個、返回還沒走完又開了另一個時，瀏覽器可能連新視窗那筆紀錄也一起退掉；
+            // 不補回來，下一次返回鍵會直接離開系統
+            if (mycalSkipPop === 0 && (history.state?.mycalModal || 0) < mycalModalStack.length) mycalPushModalHistory();
+            return;
+        }
         if (mycalModalStack.length) mycalCloseTop(true);
     });
     document.addEventListener('keydown', e => {

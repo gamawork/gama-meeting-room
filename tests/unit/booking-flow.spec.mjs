@@ -639,11 +639,11 @@ test.describe('MTG-13：送出後的結果訊息（範例表見 docs/預約規�
   }
 
   for (const from of ['側欄', '行事曆視窗']) {
-    test(`第 14 列（${from}）：訂 4 週、後 2 天斷線、重新載入也失敗 → 停在結果視窗，不跳載入失敗`, async ({ page, mock }) => {
+    test(`第 14 列（${from}）：訂 4 週、後 2 天斷線、之後查詢與重新載入也失敗 → 停在結果視窗說不確定，不跳載入失敗`, async ({ page, mock }) => {
       await prepare(page);
       await fillFrom(page, from, 4);
       mock.allowInserts(([row]) => [D3, D4].includes(row.date) && { offline: true });
-      mock.failReads(kind => kind === 'load' && { offline: true });
+      mock.failReads(kind => ['verify', 'load'].includes(kind) && { offline: true });
       await submitFrom(page, from);
       await settled(page);
       await page.waitForTimeout(1500); // 晚一點才跳出來的訊息也要抓到
@@ -653,8 +653,8 @@ test.describe('MTG-13：送出後的結果訊息（範例表見 docs/預約規�
       const message = page.locator('#modalMessage');
       await expect(message).toBeVisible();
       await expect(message).toContainText('2 場');
-      await expect(message).toContainText(`部分日期預約失敗： ${D3}, ${D4}`);
-      await expect(message).toContainText('請重新整理頁面');
+      await expect(message).toContainText(`不確定有沒有訂成，請重新整理頁面確認： ${D3}, ${D4}`);
+      await expect(message).not.toContainText('部分日期預約失敗');
       await expect(page.locator('#mycalBookingModal')).toBeHidden();
     });
   }

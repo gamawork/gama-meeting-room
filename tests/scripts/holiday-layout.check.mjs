@@ -2,7 +2,8 @@
 // 跑法：npm run check:holiday-layout（假後端，不碰正式資料；登記在 tests/checks.md）
 //
 // 會紅：整頁橫向溢出；日期、節日、會議（或小點）互相重疊；節日字跑出格子或欄頭；該出現的節日沒出現。
-// 不算錯：週、日檢視的時間表在自己的框裡左右滑（既有設計）；節日名稱折行（只印出最多折幾行）。
+// 手機 375 寬、一般字級的月檢視，「聖誕節」名稱沒排成 1 行也會紅。
+// 不算錯：週、日檢視的時間表在自己的框裡左右滑（既有設計）；其他節日名稱折行（只印出最多折幾行，圖示那行不算）。
 import { test, expect } from '../unit/support/mock-supabase.mjs';
 import { gotoApp, setMycalMe, openMycalTab, setMycalScale } from '../unit/support/app.mjs';
 
@@ -19,10 +20,6 @@ const CASES = [
   { lang: 'en', date: '2026-10-25', text: 'Retrocession Day' },
   { lang: 'en', date: '2027-02-05', text: "Lunar New Year's Eve" },
 ];
-
-// 已知、還沒修的問題（TODO.md「未修的 M／L 清單」）：只印出來，不算失敗。修好後把這條刪掉
-const isKnown = ({ width, scale, problem }) =>
-  scale === 'month' && width <= 768 && /^en｜.*：mycal-holiday「.*跑出格子$/.test(problem);
 
 const ROOMS = ['302', '301'];
 const seedRows = CASES.flatMap(({ date }, d) =>
@@ -121,8 +118,10 @@ function measure({ scale, date, text }) {
   const shown = holidays.filter(visible);
   if (!shown.some((el) => el.textContent.includes(text))) problems.push(`${date} 沒有顯示「${text}」`);
   const lines = shown.map((el) => {
-    const r = el.getBoundingClientRect();
-    return Math.round(r.height / parseFloat(getComputedStyle(el).lineHeight));
+    // 數名稱的文字實際分在幾個高度。圖示在手機上自成一行，不算進去
+    const range = document.createRange();
+    range.selectNodeContents(el.querySelector('.mycal-holiday-name'));
+    return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
   });
   return { problems, lines: Math.max(0, ...lines) };
 }
@@ -156,12 +155,12 @@ for (const width of WIDTHS) {
           const result = await page.evaluate(measure, { scale, date, text });
           problems.push(...result.problems.map((p) => `${lang}｜${p}`));
           notes.push(`${text} ${result.lines} 行`);
+          if (width === 375 && rootFont === '100%' && scale === 'month' && text === '聖誕節' && result.lines !== 1) {
+            problems.push(`${lang}｜「聖誕節」排成 ${result.lines} 行，應該是 1 行`);
+          }
         }
-        const unique = [...new Set(problems)];
-        const known = unique.filter((problem) => isKnown({ width, scale, problem }));
-        if (known.length) notes.push(`【已知未修】英文節日名跑出格子 ${known.length} 處`);
         console.log(`   ${width}px ${rootFont} ${scale} 節日折行：${notes.join('、')}`);
-        expect(unique.filter((p) => !known.includes(p))).toEqual([]);
+        expect([...new Set(problems)]).toEqual([]);
       });
     }
   }

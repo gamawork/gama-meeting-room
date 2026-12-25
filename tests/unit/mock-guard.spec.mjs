@@ -88,6 +88,37 @@ test.describe('演失敗：伺服器錯誤與斷線', () => {
     expect(mock.table.rows.map(r => r.title)).toEqual(['正常']);
   });
 
+  test('寫進去了但回應斷掉 → 前端看到的跟斷線一樣，資料其實在；撞到約束照樣回 409', async ({ page, mock }) => {
+    mock.seed([EXISTING]);
+    mock.allowInserts(() => ({ lost: true }));
+    await gotoApp(page);
+    const lost = await insert(page, row('302', '11:00', '12:00', '斷在回應'));
+    expect(lost).toMatchObject({ status: 0, data: null, code: '' });
+    expect(lost.message).toContain('Failed to fetch');
+    expect(mock.table.rows.map(r => r.title)).toEqual(['既有會議', '斷在回應']);
+    expect(await insert(page, row('302', '10:30', '11:00'))).toMatchObject({ status: 409, code: SLOT_CONFLICT_CODES[0] });
+    expect(mock.table.rows).toHaveLength(2);
+  });
+
+  test('送出後查有沒有寫進去（帶時間條件）跟送出前查空檔分得開；時間照資料庫的樣子比，頭尾相接不算', async ({ page, mock }) => {
+    mock.seed([EXISTING]);
+    await gotoApp(page);
+    const kinds = [];
+    mock.failReads(kind => { kinds.push(kind); });
+    const found = await page.evaluate(async () => {
+      const query = (start, end) => supabaseClient.from('bookings').select('*')
+        .in('date', ['2026-10-14']).eq('room', '302').lt('start_time', end).gt('end_time', start);
+      const counts = [];
+      for (const [start, end] of [['10:00', '11:00'], ['10:30', '12:00'], ['11:00', '12:00'], ['09:00', '10:00']]) {
+        counts.push((await query(start, end)).data.length);
+      }
+      await supabaseClient.from('bookings').select('*').in('date', ['2026-10-14']).eq('room', '302');
+      return counts;
+    });
+    expect(found).toEqual([1, 1, 0, 0]);
+    expect(kinds).toEqual(['verify', 'verify', 'verify', 'verify', 'check']);
+  });
+
   test('指定某一種讀取失敗 → 只有那一種失敗', async ({ page, mock }) => {
     await gotoApp(page);
     mock.failReads(kind => kind === 'check' && { offline: true });

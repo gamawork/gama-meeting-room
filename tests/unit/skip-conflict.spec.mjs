@@ -126,8 +126,11 @@ for (const from of BOTH) {
     expect(result.lineOf('被別人訂走')).toBe('');
     await expect(page.locator('#modalMessage')).toBeVisible();
     await expect(page.locator('#mycalBookingModal')).toBeHidden();
-    // 關掉確認框時退的那一筆瀏覽紀錄要對得起來，不然下一個視窗的返回鍵會失靈
-    expect(await page.evaluate(() => [mycalSkipPop, mycalModalStack.length, history.state])).toEqual([0, 0, null]);
+    // 關掉確認框時退的那一筆瀏覽紀錄要對得起來，不然下一個視窗的返回鍵會失靈：結果視窗開著時只佔一筆，關掉後歸零
+    const historyState = () => page.evaluate(() => [mycalSkipPop, mycalModalStack.length, history.state]);
+    await expect.poll(historyState).toEqual([0, 1, { mycalModal: 1 }]);
+    await page.keyboard.press('Escape');
+    await expect.poll(historyState).toEqual([0, 0, null]);
   });
 
   for (const how of ['回去改', '×', 'Esc', '點框外', '返回鍵']) {

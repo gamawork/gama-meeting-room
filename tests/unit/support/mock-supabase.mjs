@@ -108,6 +108,10 @@ function applyFilter(row, key, rawValue) {
       return String(row[key]) >= val;
     case 'lte':
       return String(row[key]) <= val;
+    case 'lt': // 時間欄位照資料庫的樣子比（HH:MM:SS），不然 '11:00:00' 會被當成大於 '11:00'
+      return normalizeDbTimeString(row[key]) < normalizeDbTimeString(val);
+    case 'gt':
+      return normalizeDbTimeString(row[key]) > normalizeDbTimeString(val);
     case 'in': {
       const inner = val.replace(/^\(/, '').replace(/\)$/, '');
       const list = inner.length ? inner.split(',') : [];
@@ -438,8 +442,10 @@ export function createSupabaseMock(initialRows = []) {
         }
         requestLog.push({ method: 'GET', search: url.search });
         const response = pageResponse(table, request, url, rows, paging); // 內容是送出請求當下的，扣住期間的變動不算
-        const isConflictCheck = (url.searchParams.get('date') || '').startsWith('in.');
-        const kind = isConflictCheck ? 'check' : url.searchParams.has('id') ? 'byId' : url.searchParams.has('order') ? 'load' : 'other';
+        const byDates = (url.searchParams.get('date') || '').startsWith('in.');
+        const isVerify = byDates && url.searchParams.has('start_time'); // 送出前查空檔不帶時間條件
+        const isConflictCheck = byDates && !isVerify;
+        const kind = isVerify ? 'verify' : isConflictCheck ? 'check' : url.searchParams.has('id') ? 'byId' : url.searchParams.has('order') ? 'load' : 'other';
         if (readFault && await playFault(route, readFault(kind))) return;
         await route.fulfill(response);
         if (isConflictCheck && checkGate && --checkGate.remaining === 0) checkGate.open();
@@ -479,6 +485,7 @@ export function createSupabaseMock(initialRows = []) {
         if (!inserted) {
           return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify(NO_OVERLAP_ERROR) });
         }
+        if (verdict?.lost) return route.abort('internetdisconnected');
         return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(inserted) });
       }
       const writeHandler = method === 'PATCH' ? updateHandler : method === 'DELETE' ? deleteHandler : null;
@@ -536,8 +543,9 @@ export function createSupabaseMock(initialRows = []) {
     },
     /**
      * 放行 POST /rest/v1/bookings，照正式約束判斷重疊（撞到回 409／23P01、不寫入）。
-     * customizer(bodyRows, request) 可指定這一筆的結果，四種都不寫入：
-     * { conflict: '23P01' } 當作被擋、{ serverError: true } 回 500、{ offline: true } 斷線、{ hang: true } 不回應。
+     * customizer(bodyRows, request) 可指定這一筆的結果，前四種都不寫入：
+     * { conflict: '23P01' } 當作被擋、{ serverError: true } 回 500、{ offline: true } 斷線、{ hang: true } 不回應；
+     * { lost: true } 寫進去了，但回應在路上斷掉（前端看到的跟 offline 一樣）。
      * 要演「寫進去了但沒回應」，在 customizer 裡自己 table.insert() 再回 { hang: true }。
      */
     allowInserts(customizer) {
@@ -556,7 +564,7 @@ export function createSupabaseMock(initialRows = []) {
     },
     /**
      * 讓讀取失敗。fn(kind) 回 { offline: true }／{ serverError: true }／{ hang: true }（不回應）就失敗，
-     * { empty: true } 回空清單，{ wait: promise } 先扣住、放行後給「送出請求當下」的資料，回 falsy 照常。kind：'check'＝送出前查空檔、'load'＝loadBookings()、'byId'＝用編號查、'other'＝其餘。傳 null 取消。
+     * { empty: true } 回空清單，{ wait: promise } 先扣住、放行後給「送出請求當下」的資料，回 falsy 照常。kind：'check'＝送出前查空檔、'verify'＝送出後斷線查有沒有寫進去、'load'＝loadBookings()、'byId'＝用編號查、'other'＝其餘。傳 null 取消。
      */
     failReads(fn) {
       readFault = fn;
