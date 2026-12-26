@@ -6308,16 +6308,6 @@ function setTimeSelectValue(selectId, timeValue) {
                         isRegular = true;
                         intervalType = 'monthly';
                     }
-                    // 檢查是否有大致規律的間隔 (允許一些誤差)
-                    else {
-                        const avgInterval = intervals.reduce((a, b) => a + b, 0) / intervals.length;
-                        const maxDeviation = Math.max(...intervals.map(i => Math.abs(i - avgInterval)));
-                        
-                        if (maxDeviation <= 2) { // 允許2天誤差
-                            isRegular = true;
-                            intervalType = avgInterval <= 10 ? 'weekly' : 'monthly';
-                        }
-                    }
                 }
 
 	console.log('週期分析結果:', {
