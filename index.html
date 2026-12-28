@@ -119,6 +119,19 @@
             transform: translateY(-1px);
         }
 
+        /* 齒輪（設定）鈕沿用 .help-btn 的外觀，只把圖示置中 */
+        .settings-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+        }
+
+        .settings-btn svg {
+            width: 17px;
+            height: 17px;
+        }
+
         .lang-switch {
             padding: 6px 14px;
             border-radius: 999px;
@@ -145,7 +158,7 @@
 
         /* 標題左右對稱留出右上角按鈕的寬度，換行時才不會壓到按鈕 */
         .header h1 {
-            padding: 0 110px;
+            padding: 0 148px;
         }
 
         /* 窄螢幕留白太浪費，改成按鈕自成一行靠右 */
@@ -777,6 +790,21 @@
 
         .holiday-tag-emoji {
             font-size: 0.85rem;
+        }
+
+        /* 菲律賓節日名稱可能很長（英文），在日期格內換行，不把欄位撐寬 */
+        .holiday-tag-ph {
+            white-space: normal;
+            flex-wrap: wrap; /* 名稱放不下國旗旁邊時整串換到下一行，不被擠成窄窄三行 */
+            max-width: 9em;
+            margin-left: auto;
+            margin-right: auto;
+            line-height: 1.25;
+        }
+
+        .today-holiday.is-holiday,
+        .today-holiday.is-countdown {
+            flex-wrap: wrap;
         }
 
         .schedule-table {
@@ -2346,6 +2374,8 @@ html:has(#bookingModal[style*="block"], .recurring-modal[style*="block"], .edit-
 
 /* 新功能介紹彈窗：中英兩份內容都寫在 HTML 裡，依 <html lang> 顯示其中一份 */
 html[lang="en"] .help-zh, html:not([lang="en"]) .help-en { display: none; }
+.settings-option { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; cursor: pointer; }
+.settings-option input { width: 18px; height: 18px; flex: none; accent-color: var(--mycal-navy); }
 .help-dialog { max-width: 773px; padding: 20px 32px; }
 .help-dialog .mycal-dialog-head { margin-bottom: 10px; justify-content: flex-start; }
 /* 標題旁連到 Cloudflare 上的新功能介紹頁（launch/），樣式跟示範影片鈕一致 */
@@ -2440,6 +2470,7 @@ html[lang="en"] .help-zh, html:not([lang="en"]) .help-en { display: none; }
         <div class="header">
             <div class="header-actions">
                 <button type="button" id="helpBtn" class="help-btn" data-i18n-title="help.btn" title="What's new" aria-label="What's new">i</button>
+                <button type="button" id="settingsBtn" class="help-btn settings-btn" data-i18n-title="settings.btn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></button>
                 <button type="button" id="langSwitch" class="lang-switch" onclick="toggleLang()" aria-label="Switch language"><span class="lang-active">EN</span> | <span>中</span></button>
             </div>
             <h1 data-i18n="app.title">Gama Meeting Room Booking System</h1>
@@ -2691,6 +2722,15 @@ html[lang="en"] .help-zh, html:not([lang="en"]) .help-en { display: none; }
                 <button type="button" class="delete-btn mycal-detail-btn" id="mycalDetailDeleteBtn" data-i18n-title="action.delete" aria-label="Delete" title="Delete"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg></button>
                 <button type="button" class="modal-action-btn mycal-detail-copytext" id="mycalDetailCopyTextBtn" data-i18n-title="action.copyWindow" aria-label="Copy window content" title="Copy window content"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button>
             </div>
+        </div>
+    </div>
+
+    <!-- 設定（齒輪鈕）；設定值記在這台瀏覽器 -->
+    <div class="mycal-overlay" id="settingsModal" hidden>
+        <div class="mycal-dialog mycal-sm" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+            <button class="mycal-x" type="button" data-close data-i18n-title="mycal.common.close" aria-label="Close">×</button>
+            <div class="mycal-dialog-head"><h2 id="settingsTitle" data-i18n="settings.title">Settings</h2></div>
+            <label class="settings-option"><input type="checkbox" id="showPhHolidays"><span data-i18n="settings.phHolidays">Show Philippine holidays</span></label>
         </div>
     </div>
 
@@ -3352,7 +3392,11 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                 'help.btn': "What's new",
                 'help.title': "What's New",
                 'help.link': 'Link',
-                'help.video': 'Demo video'
+                'help.video': 'Demo video',
+
+                'settings.btn': 'Settings',
+                'settings.title': 'Settings',
+                'settings.phHolidays': 'Show Philippine holidays'
             },
             zh: {
                 'app.title': 'Gama 會議室預約系統',
@@ -3696,7 +3740,11 @@ curl -X DELETE "$BASE/rest/v1/bookings?id=eq.BOOKING_ID" \
                 'help.btn': '新功能介紹',
                 'help.title': '新功能介紹',
                 'help.link': '連結',
-                'help.video': '示範影片'
+                'help.video': '示範影片',
+
+                'settings.btn': '設定',
+                'settings.title': '設定',
+                'settings.phHolidays': '顯示菲律賓節日'
             }
         };
 
@@ -5868,12 +5916,69 @@ function setTimeSelectValue(selectId, timeValue) {
             return null;
         }
 
-        // 產生日期格內容：MM/DD + （若為國定節日）小標籤
+        // ===== 菲律賓節日（齒輪設定勾選才顯示；只顯示、不擋預約） =====
+        // 資料寫死、不走 CDN。來源：Proclamation 1006（2026）、Proclamation 1427（2027）。
+        // 每年公布新年度名單後，在這裡補上。type：regular＝Regular Holiday、special_non_working＝Special Non-Working Day（畫面不區分）。
+        // 菲律賓國旗內嵌 SVG（簡化版），理由同 ROC_FLAG_SVG
+        const PH_FLAG_SVG = '<svg class="ph-flag" viewBox="0 0 30 20" style="width:1.5em;height:1em;vertical-align:-0.15em" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="30" height="10" fill="#0038A8"/><rect y="10" width="30" height="10" fill="#CE1126"/><polygon points="0,0 17,10 0,20" fill="#fff"/><circle cx="5.7" cy="10" r="2.6" fill="#FCD116"/><circle cx="1.6" cy="3" r="1" fill="#FCD116"/><circle cx="1.6" cy="17" r="1" fill="#FCD116"/><circle cx="13.6" cy="10" r="1" fill="#FCD116"/></svg>';
+        const PH_HOLIDAYS = {
+            '2026-12-30': { en: 'Rizal Day', zh: '黎剎紀念日', type: 'regular' },
+            '2026-12-31': { en: 'Last Day of the Year', zh: '跨年', type: 'special_non_working' },
+            '2027-01-01': { en: "New Year's Day", zh: '元旦', type: 'regular' },
+            '2027-02-06': { en: 'Chinese New Year', zh: '農曆新年', type: 'special_non_working' },
+            // Eid'l Fitr 2027：日期尚未公布，公布後補在這裡
+            '2027-03-25': { en: 'Maundy Thursday', zh: '聖週四', type: 'regular' },
+            '2027-03-26': { en: 'Good Friday', zh: '耶穌受難日', type: 'regular' },
+            '2027-03-27': { en: 'Black Saturday', zh: '聖週六', type: 'special_non_working' },
+            '2027-04-09': { en: 'Araw ng Kagitingan', zh: '英勇日', type: 'regular' },
+            '2027-05-01': { en: 'Labor Day', zh: '勞動節', type: 'regular' },
+            // Eid'l Adha 2027：日期尚未公布，公布後補在這裡
+            '2027-06-12': { en: 'Independence Day', zh: '獨立紀念日', type: 'regular' },
+            '2027-08-21': { en: 'Ninoy Aquino Day', zh: '艾奎諾紀念日', type: 'special_non_working' },
+            '2027-08-30': { en: 'National Heroes Day', zh: '國家英雄日', type: 'regular' },
+            '2027-11-01': { en: "All Saints' Day", zh: '諸聖節', type: 'special_non_working' },
+            '2027-11-02': { en: "All Souls' Day", zh: '萬靈節', type: 'special_non_working' },
+            '2027-11-30': { en: 'Bonifacio Day', zh: '博尼法秋紀念日', type: 'regular' },
+            '2027-12-08': { en: 'Feast of the Immaculate Conception of Mary', zh: '聖母無染原罪節', type: 'special_non_working' },
+            '2027-12-24': { en: 'Christmas Eve', zh: '平安夜', type: 'special_non_working' },
+            '2027-12-25': { en: 'Christmas Day', zh: '聖誕節', type: 'regular' },
+            '2027-12-30': { en: 'Rizal Day', zh: '黎剎紀念日', type: 'regular' },
+            '2027-12-31': { en: 'Last Day of the Year', zh: '跨年', type: 'special_non_working' },
+        };
+
+        const PH_SETTING_KEY = 'gama_show_ph_holidays';
+        let showPhHolidays = (function() {
+            try { return localStorage.getItem(PH_SETTING_KEY) === '1'; } catch (e) { return false; }
+        })();
+
+        // 回傳當日要顯示的菲律賓節日名稱（依介面語言）；沒勾選或當日沒有則回傳 null
+        function phHolidayNameFor(dateStr) {
+            const holiday = showPhHolidays ? PH_HOLIDAYS[dateStr] : null;
+            if (!holiday) return null;
+            return currentLang === 'en' ? holiday.en : holiday.zh;
+        }
+
+        function setShowPhHolidays(on) {
+            showPhHolidays = !!on;
+            try { localStorage.setItem(PH_SETTING_KEY, showPhHolidays ? '1' : '0'); } catch (e) {}
+            updateSchedule();
+            renderTodayHolidayPanel();
+            if (mycalState.active) mycalRenderKeepScroll(); // 週／日檢視不捲回頂端
+        }
+
+        // 產生日期格內容：MM/DD + 節日小標籤（台灣／自訂在前，菲律賓在後）
         function renderDateCellInner(shortDateDisplay, dateStr) {
             const holiday = getHoliday(dateStr);
-            if (!holiday) return shortDateDisplay;
-            const displayName = holidayNameZh(holiday.name);
-            return `${shortDateDisplay}<div class="holiday-tag" title="${escapeHtml(displayName)}"><span class="holiday-tag-emoji">${holiday.emoji}</span>${escapeHtml(displayName)}</div>`;
+            let html = shortDateDisplay;
+            if (holiday) {
+                const displayName = holidayNameZh(holiday.name);
+                html += `<div class="holiday-tag" title="${escapeHtml(displayName)}"><span class="holiday-tag-emoji">${holiday.emoji}</span>${escapeHtml(displayName)}</div>`;
+            }
+            const phName = phHolidayNameFor(dateStr);
+            if (phName) {
+                html += `<div class="holiday-tag holiday-tag-ph" title="${escapeHtml(phName)}"><span class="holiday-tag-emoji">${PH_FLAG_SVG}</span><span>${escapeHtml(phName)}</span></div>`;
+            }
+            return html;
         }
 
         // 節日中文名 → 英文名（供英文介面顯示「Today is …」）
@@ -5925,11 +6030,14 @@ function setTimeSelectValue(selectId, timeValue) {
             const today = new Date();
             ensureHolidayYears([today.getFullYear()], renderTodayHolidayPanel);
             const holiday = getHoliday(formatDate(today));
+            const todayPart = (emoji, name) => `<span class="th-emoji">${emoji}</span>` +
+                `<span class="th-text"><span class="th-label">${escapeHtml(t('holiday.today'))}</span>` +
+                `<span class="th-name">${escapeHtml(name)}</span></span>`;
+            const phName = phHolidayNameFor(formatDate(today));
+            const phHtml = phName ? todayPart(PH_FLAG_SVG, phName) : '';
             if (holiday) {
                 el.className = 'today-holiday is-holiday';
-                el.innerHTML = `<span class="th-emoji">${holiday.emoji}</span>` +
-                    `<span class="th-text"><span class="th-label">${escapeHtml(t('holiday.today'))}</span>` +
-                    `<span class="th-name">${escapeHtml(holidayNameFor(holiday.name))}</span></span>`;
+                el.innerHTML = todayPart(holiday.emoji, holidayNameFor(holiday.name)) + phHtml;
             } else {
                 const up = upcomingCountdown(today);
                 if (up) {
@@ -5937,7 +6045,10 @@ function setTimeSelectValue(selectId, timeValue) {
                     el.className = 'today-holiday is-countdown';
                     el.innerHTML = `<span class="th-emoji">${up.emoji}</span>` +
                         `<span class="th-text"><span class="th-name">${escapeHtml(line)}</span>` +
-                        `<span class="th-label">${escapeHtml(up.copy.sub(up.days))}</span></span>`;
+                        `<span class="th-label">${escapeHtml(up.copy.sub(up.days))}</span></span>` + phHtml;
+                } else if (phHtml) {
+                    el.className = 'today-holiday is-holiday';
+                    el.innerHTML = phHtml;
                 } else {
                     el.className = 'today-holiday is-plain';
                     el.innerHTML = `<span class="th-text"><span class="th-greeting">${escapeHtml(t('holiday.greeting'))}</span></span>`;
@@ -9395,10 +9506,13 @@ function mycalBindJumpPop() {
 // ---------- 主繪製 ----------
 function mycalHolidayLabel(dateStr) {
     const holiday = getHoliday(dateStr);
-    // emoji 只來自檔內對照表（國慶日是 SVG）；外部節日名稱仍須 escape。
-    if (!holiday) return '';
-    const icon = holiday.emoji ? `<span class="mycal-holiday-icon">${holiday.emoji}</span>` : '';
-    return `<span class="mycal-holiday">${icon}<span class="mycal-holiday-name">${escapeHtml(holidayNameFor(holiday.name))}</span></span>`;
+    // emoji 只來自檔內對照表（國慶日、菲律賓國旗是 SVG）；外部節日名稱仍須 escape。
+    const label = (emoji, name) => {
+        const icon = emoji ? `<span class="mycal-holiday-icon">${emoji}</span>` : '';
+        return `<span class="mycal-holiday">${icon}<span class="mycal-holiday-name">${escapeHtml(name)}</span></span>`;
+    };
+    const phName = phHolidayNameFor(dateStr);
+    return (holiday ? label(holiday.emoji, holidayNameFor(holiday.name)) : '') + (phName ? label(PH_FLAG_SVG, phName) : '');
 }
 function mycalHolidayYears() {
     const c = mycalState.cursor;
@@ -10083,6 +10197,13 @@ function initMycalCalendar() {
     // 右上角 i 鈕：新功能介紹，沿用上面的彈窗堆疊，Esc／點外面／返回鍵都能關
     const helpBtn = document.getElementById('helpBtn');
     if (helpBtn) helpBtn.addEventListener('click', () => mycalOpenModal(document.getElementById('helpModal'), '.mycal-x'));
+    // 齒輪鈕：設定彈窗
+    const phToggle = document.getElementById('showPhHolidays');
+    document.getElementById('settingsBtn').addEventListener('click', () => {
+        phToggle.checked = showPhHolidays;
+        mycalOpenModal(document.getElementById('settingsModal'), '#showPhHolidays');
+    });
+    phToggle.addEventListener('change', () => setShowPhHolidays(phToggle.checked));
     // 說明裡的「看示範」：影片疊在說明視窗上面，點了才載入（preload="none"），不拖慢開頁
     document.getElementById('helpModal').addEventListener('click', e => {
         const btn = e.target?.closest?.('.help-video-btn');
