@@ -5922,6 +5922,10 @@ function setTimeSelectValue(selectId, timeValue) {
         // 菲律賓國旗內嵌 SVG（簡化版），理由同 ROC_FLAG_SVG
         const PH_FLAG_SVG = '<svg class="ph-flag" viewBox="0 0 30 20" style="width:1.5em;height:1em;vertical-align:-0.15em" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="30" height="10" fill="#0038A8"/><rect y="10" width="30" height="10" fill="#CE1126"/><polygon points="0,0 17,10 0,20" fill="#fff"/><circle cx="5.7" cy="10" r="2.6" fill="#FCD116"/><circle cx="1.6" cy="3" r="1" fill="#FCD116"/><circle cx="1.6" cy="17" r="1" fill="#FCD116"/><circle cx="13.6" cy="10" r="1" fill="#FCD116"/></svg>';
         const PH_HOLIDAYS = {
+            '2026-11-30': { en: 'Bonifacio Day', zh: '博尼法秋紀念日', type: 'regular' },
+            '2026-12-08': { en: 'Feast of the Immaculate Conception of Mary', zh: '聖母無染原罪節', type: 'special_non_working' },
+            '2026-12-24': { en: 'Christmas Eve', zh: '平安夜', type: 'special_non_working' },
+            '2026-12-25': { en: 'Christmas Day', zh: '聖誕節', type: 'regular' },
             '2026-12-30': { en: 'Rizal Day', zh: '黎剎紀念日', type: 'regular' },
             '2026-12-31': { en: 'Last Day of the Year', zh: '跨年', type: 'special_non_working' },
             '2027-01-01': { en: "New Year's Day", zh: '元旦', type: 'regular' },
