@@ -5777,7 +5777,7 @@ function setTimeSelectValue(selectId, timeValue) {
 
         // 依節日名稱關鍵字對應小動圖 emoji
         const HOLIDAY_EMOJI = [
-            { match: ['除夕', '春節'], emoji: '🧧' },
+            { match: ['小年夜', '除夕', '春節'], emoji: '🧧' },
             { match: ['開國', '元旦'], emoji: '🎉' },
             { match: ['和平'], emoji: '🕊️' },
             { match: ['兒童'], emoji: '🎈' },
@@ -5988,6 +5988,7 @@ function setTimeSelectValue(selectId, timeValue) {
         // 節日中文名 → 英文名（供英文介面顯示「Today is …」）
         const HOLIDAY_NAME_EN = {
             '開國紀念日': "New Year's Day",
+            '小年夜': "Day before Lunar New Year's Eve",
             '農曆除夕': "Lunar New Year's Eve",
             '春節': 'Lunar New Year',
             '補假': 'Substitute Holiday',
