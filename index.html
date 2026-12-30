@@ -771,6 +771,9 @@
             50% { transform: translateY(-5px) rotate(4deg); }
         }
 
+        /* 菲律賓國旗不飄動（使用者 2026-12-30） */
+        .today-holiday .th-emoji.th-emoji-still { animation: none; }
+
         @media (prefers-reduced-motion: reduce) {
             .today-holiday .th-emoji { animation: none; }
         }
@@ -6035,11 +6038,11 @@ function setTimeSelectValue(selectId, timeValue) {
             const today = new Date();
             ensureHolidayYears([today.getFullYear()], renderTodayHolidayPanel);
             const holiday = getHoliday(formatDate(today));
-            const todayPart = (emoji, name) => `<span class="th-emoji">${emoji}</span>` +
+            const todayPart = (emoji, name, still) => `<span class="th-emoji${still ? ' th-emoji-still' : ''}">${emoji}</span>` +
                 `<span class="th-text"><span class="th-label">${escapeHtml(t('holiday.today'))}</span>` +
                 `<span class="th-name">${escapeHtml(name)}</span></span>`;
             const phName = phHolidayNameFor(formatDate(today));
-            const phHtml = phName ? todayPart(PH_FLAG_SVG, phName) : '';
+            const phHtml = phName ? todayPart(PH_FLAG_SVG, phName, true) : '';
             if (holiday) {
                 el.className = 'today-holiday is-holiday';
                 el.innerHTML = todayPart(holiday.emoji, holidayNameFor(holiday.name)) + phHtml;
